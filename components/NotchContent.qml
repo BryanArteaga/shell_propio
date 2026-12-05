@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import "../services" as Services
 
 Item {
     id: root
@@ -7,11 +8,12 @@ Item {
     property var mediaService: null
     property var systemMetrics: null
     property int currentTab: 0
+    property bool showProgress: true
     property string fontFamily: "Red Hat Text"
     property string iconFontFamily: "Symbols Nerd Font"
-    property color textColor: "#cdd6f4"
-    property color mutedColor: "#6c7086"
-    property color accentColor: "#cba6f7"
+    property color textColor: Services.ShellConfig.textPrimary
+    property color mutedColor: Services.ShellConfig.textSecondary
+    property color accentColor: Services.ShellConfig.accentColor
     readonly property bool mediaPlayerHovered: mediaPlayer.pointerInside
 
     implicitWidth: 600
@@ -145,6 +147,7 @@ Item {
             anchors.fill: parent
             mediaService: root.mediaService
             fontFamily: root.fontFamily
+            showProgress: root.showProgress
             active: root.currentTab === 1
             visible: active || opacity > 0.01
             opacity: active ? 1 : 0

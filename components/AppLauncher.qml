@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import "../services" as Services
 
 PanelWindow {
     id: root
@@ -17,6 +18,7 @@ PanelWindow {
 
     signal closeRequested()
     signal toggleRequested()
+    signal settingsRequested()
 
     readonly property bool commandMode: /^\s*>/.test(root.queryText)
     readonly property string commandQuery: root.commandMode
@@ -35,6 +37,24 @@ PanelWindow {
                     description: "Elegir widgets del escritorio",
                     openPage: 2,
                     icon: 0xf03e8
+                },
+                {
+                    label: "Tema colores",
+                    description: "Elegir perfil de color",
+                    openPage: 4,
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Ajuste Wallpaper",
+                    description: "Elegir cómo se encaja el wallpaper",
+                    openPage: 3,
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Configuración",
+                    description: "Abrir el centro de control del shell",
+                    action: "settings",
+                    icon: 0xf0493
                 }
             ];
         }
@@ -56,6 +76,74 @@ PanelWindow {
                     label: "Estilo Widgets: Desactivados",
                     description: "Ocultar los widgets del escritorio",
                     style: "off",
+                    icon: 0xf03e8
+                }
+            ];
+        }
+        if (root.commandPage === 3) {
+            return [
+                {
+                    label: "Ajuste Wallpaper: Fill",
+                    description: "Rellenar y recortar",
+                    fitMode: "fill",
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Ajuste Wallpaper: Fit",
+                    description: "Contener sin recortar",
+                    fitMode: "fit",
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Ajuste Wallpaper: Stretch",
+                    description: "Estirar a toda la pantalla",
+                    fitMode: "stretch",
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Ajuste Wallpaper: Center",
+                    description: "Centrar sobre fondo negro",
+                    fitMode: "center",
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Ajuste Wallpaper: Tile",
+                    description: "Repetir como mosaico",
+                    fitMode: "tile",
+                    icon: 0xf03e8
+                }
+            ];
+        }
+        if (root.commandPage === 4) {
+            return [
+                {
+                    label: "Tema: Fiel al wallpaper",
+                    description: "Colores dominantes sin armonización",
+                    profile: "faithful",
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Tema: Adaptativo",
+                    description: "Material You equilibrado",
+                    profile: "adaptive",
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Tema: Vibrante",
+                    description: "Acentos intensos del wallpaper",
+                    profile: "vibrant",
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Tema: Monocromático",
+                    description: "Una sola tonalidad",
+                    profile: "monochrome",
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Tema: Obsidian clásico",
+                    description: "Negro y acento lila",
+                    profile: "obsidian",
                     icon: 0xf03e8
                 }
             ];
@@ -99,10 +187,14 @@ PanelWindow {
                 .join(" ")
                 .toLowerCase()
                 .includes(query);
-        }).sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+        }).sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
+            .slice(0, Math.max(1,
+                Number(root.shellConfig.getSetting("launcherMaxResults"))));
     }
     readonly property var filteredItems: root.commandMode
-        ? root.filteredCommands : root.filteredApplications
+        ? root.filteredCommands.slice(0, Math.max(1,
+            Number(root.shellConfig.getSetting("launcherMaxResults"))))
+        : root.filteredApplications
 
     function activateSelection() {
         if (root.commandMode) {
@@ -114,10 +206,19 @@ PanelWindow {
                 root.selectedIndex = 0;
                 return;
             }
+            if (command.action === "settings") {
+                root.closeRequested();
+                root.settingsRequested();
+                return;
+            }
             if (!root.shellConfig) {
                 console.warn("AppLauncher: ShellConfig is unavailable");
             } else if (root.commandPage === 2) {
                 root.shellConfig.setWidgetsStyle(command.style);
+            } else if (root.commandPage === 3) {
+                root.shellConfig.setWallpaperFitMode(command.fitMode);
+            } else if (root.commandPage === 4) {
+                root.shellConfig.setSetting("colorSchemeMode", command.profile);
             } else {
                 root.shellConfig.setWallpaperStyle(command.style);
             }
@@ -189,9 +290,14 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: "#99000000"
+        color: Qt.rgba(0, 0, 0,
+            Number(root.shellConfig.getSetting("modalBackdropOpacity")))
         opacity: root.active ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 170 } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Services.ShellConfig.animationDuration(170)
+            }
+        }
     }
 
     MouseArea {
@@ -202,25 +308,35 @@ PanelWindow {
 
     Rectangle {
         id: panel
-        width: 520
-        height: 420
-        radius: 22
-        color: "#000000"
+        width: Number(root.shellConfig.getSetting("launcherWidth"))
+        height: Number(root.shellConfig.getSetting("launcherHeight"))
+        radius: root.shellConfig.getSetting("radiusMode") === "compact" ? 16 : 22
+        color: Services.ShellConfig.bgPrimary
         border.width: 1
-        border.color: "#1a1b26"
+        border.color: Services.ShellConfig.borderSubtle
         anchors.centerIn: parent
         opacity: root.active ? 1 : 0
         scale: root.active ? 1 : 0.95
         layer.enabled: true
         layer.smooth: true
-        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Services.ShellConfig.animationDuration(170)
+                easing.type: Easing.OutCubic
+            }
+        }
+        Behavior on scale {
+            NumberAnimation {
+                duration: Services.ShellConfig.animationDuration(170)
+                easing.type: Easing.OutCubic
+            }
+        }
 
         Rectangle {
             id: shadowSource
             anchors.fill: parent
             radius: parent.radius
-            color: "#000000"
+            color: Services.ShellConfig.bgPrimary
             visible: false
             layer.enabled: true
         }
@@ -284,9 +400,9 @@ PanelWindow {
                     Layout.minimumHeight: 44
                     Layout.maximumHeight: 44
                     radius: 14
-                    color: "#0d0e14"
+                    color: Services.ShellConfig.bgCard
                     border.width: 1
-                    border.color: "#1a1b26"
+                    border.color: Services.ShellConfig.borderSubtle
 
                     RowLayout {
                         anchors.fill: parent
@@ -297,7 +413,7 @@ PanelWindow {
                         Text {
                             text: root.commandMode
                                 ? String.fromCodePoint(0xf120) : String.fromCodePoint(0xf002)
-                            color: "#cba6f7"
+                            color: Services.ShellConfig.accentColor
                             font.family: "Symbols Nerd Font"
                             font.pixelSize: 16
                         }
@@ -310,9 +426,9 @@ PanelWindow {
                                 id: searchInput
                                 anchors.fill: parent
                                 verticalAlignment: TextInput.AlignVCenter
-                                color: "#cdd6f4"
-                                selectionColor: "#cba6f7"
-                                selectedTextColor: "#000000"
+                                color: Services.ShellConfig.textPrimary
+                                selectionColor: Services.ShellConfig.accentColor
+                                selectedTextColor: Services.ShellConfig.textOnPrimary
                                 font.family: "Red Hat Text"
                                 font.pixelSize: 13
                                 text: root.queryText
@@ -325,7 +441,7 @@ PanelWindow {
                                 anchors.fill: parent
                                 verticalAlignment: Text.AlignVCenter
                                 text: "Buscar aplicaciones · > comandos"
-                                color: "#6c7086"
+                                color: Services.ShellConfig.textSecondary
                                 font.family: "Red Hat Text"
                                 font.pixelSize: 13
                                 visible: searchInput.text.length === 0
@@ -342,9 +458,9 @@ PanelWindow {
                     Rectangle {
                         anchors.fill: parent
                         radius: 16
-                        color: "#0d0e14"
+                        color: Services.ShellConfig.bgCard
                         border.width: 1
-                        border.color: "#1a1b26"
+                        border.color: Services.ShellConfig.borderSubtle
                     }
 
                     ListView {
@@ -364,13 +480,14 @@ PanelWindow {
                             width: appList.width
                             height: 46
                             radius: 12
-                            color: root.selectedIndex === appRow.index ? "#161722" : "transparent"
+                            color: root.selectedIndex === appRow.index
+                                ? Services.ShellConfig.bgHover : "transparent"
 
                             Rectangle {
                                 width: 3
                                 height: 28
                                 radius: 2
-                                color: "#cba6f7"
+                                color: Services.ShellConfig.accentColor
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: root.selectedIndex === appRow.index
@@ -383,8 +500,10 @@ PanelWindow {
                                 spacing: 10
 
                                 Item {
-                                    Layout.preferredWidth: 28
-                                    Layout.preferredHeight: 28
+                                    Layout.preferredWidth: root.shellConfig.getSetting("launcherIcons") ? 28 : 0
+                                    Layout.preferredHeight: root.shellConfig.getSetting("launcherIcons") ? 28 : 0
+                                    visible: root.commandMode
+                                        || Boolean(root.shellConfig.getSetting("launcherIcons"))
 
                                     Image {
                                         id: appIcon
@@ -401,10 +520,12 @@ PanelWindow {
                                         anchors.fill: parent
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
-                                        visible: root.commandMode || appIcon.status !== Image.Ready
+                                        visible: root.commandMode
+                                            || (appIcon.status !== Image.Ready
+                                                && Boolean(root.shellConfig.getSetting("launcherIcons")))
                                         text: String.fromCodePoint(root.commandMode
                                             ? appRow.modelData.icon : 0xf02dc)
-                                        color: "#cba6f7"
+                                        color: Services.ShellConfig.accentColor
                                         font.family: "Symbols Nerd Font"
                                         font.pixelSize: 18
                                     }
@@ -416,10 +537,12 @@ PanelWindow {
 
                                     Text {
                                         Layout.fillWidth: true
+                                        visible: root.commandMode
+                                            || Boolean(root.shellConfig.getSetting("launcherDescriptions"))
                                         text: root.commandMode
                                             ? appRow.modelData.label
                                             : (appRow.modelData.name || "Aplicación")
-                                        color: "#cdd6f4"
+                                        color: Services.ShellConfig.textPrimary
                                         font.family: "Red Hat Text"
                                         font.pixelSize: 12
                                         font.weight: Font.DemiBold
@@ -432,7 +555,7 @@ PanelWindow {
                                             ? appRow.modelData.description
                                             : (appRow.modelData.genericName
                                                 || appRow.modelData.comment || "")
-                                        color: "#6c7086"
+                                        color: Services.ShellConfig.textSecondary
                                         font.family: "Red Hat Text"
                                         font.pixelSize: 9
                                         elide: Text.ElideRight
@@ -457,7 +580,7 @@ PanelWindow {
                         anchors.centerIn: parent
                         text: root.commandMode
                             ? "No se encontraron comandos" : "No se encontraron aplicaciones"
-                        color: "#6c7086"
+                        color: Services.ShellConfig.textSecondary
                         font.family: "Red Hat Text"
                         font.pixelSize: 12
                         visible: root.filteredItems.length === 0

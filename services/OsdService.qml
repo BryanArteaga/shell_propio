@@ -9,6 +9,9 @@ Item {
     property string icon: ""
     property int value: 0
     property bool isMuted: false
+    property bool enabled: true
+    property int timeoutMs: 1500
+    property int maxVolume: 150
 
     // Internal volume & brightness tracking
     property bool _volInitialized: false
@@ -43,6 +46,8 @@ Item {
     }
 
     function triggerOsd(osdIcon, osdValue, muted) {
+        if (!root.enabled)
+            return;
         root.icon = osdIcon;
         root.value = osdValue;
         root.isMuted = muted;
@@ -53,7 +58,7 @@ Item {
 
     Timer {
         id: hideTimer
-        interval: 1500
+        interval: Math.max(500, root.timeoutMs)
         repeat: false
         onTriggered: root.active = false
     }
@@ -69,7 +74,8 @@ Item {
                 if (!m)
                     return;
 
-                const pct = Math.max(0, Math.min(150, Math.round(parseFloat(m[1]) * 100)));
+                const pct = Math.max(0, Math.min(root.maxVolume,
+                    Math.round(parseFloat(m[1]) * 100)));
                 const muted = text.indexOf("[MUTED]") !== -1;
 
                 if (!root._volInitialized) {

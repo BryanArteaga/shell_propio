@@ -3,6 +3,7 @@ import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
+import "../services" as Services
 
 PanelWindow {
     id: root
@@ -10,20 +11,19 @@ PanelWindow {
     required property var service
     property string fontFamily: "Red Hat Text"
     property string iconFontFamily: "Symbols Nerd Font"
-    property color surfaceColor: "#000000"
-    property color accentColor: "#cba6f7"
-    property color trackColor: "#1e1e2e"
-    property color textColor: "#cdd6f4"
-    property color mutedColor: "#6c7086"
+    property color surfaceColor: Services.ShellConfig.bgPrimary
+    property color accentColor: Services.ShellConfig.accentColor
+    property color trackColor: Services.ShellConfig.bgHover
+    property color textColor: Services.ShellConfig.textPrimary
+    property color mutedColor: Services.ShellConfig.textSecondary
 
     readonly property bool isShowing: service !== null && service.active
 
     anchors {
+        top: true
         bottom: true
-    }
-
-    margins {
-        bottom: 36
+        left: true
+        right: true
     }
 
     color: "transparent"
@@ -37,14 +37,25 @@ PanelWindow {
     // Entire OSD window is click-through
     mask: Region {}
 
-    implicitWidth: 264
-    implicitHeight: 70
-
     Item {
         id: osdPill
         width: 240
         height: 46
-        anchors.centerIn: parent
+        anchors {
+            horizontalCenter: Services.ShellConfig.getSetting("osdPosition") === "right-center"
+                ? undefined : parent.horizontalCenter
+            verticalCenter: Services.ShellConfig.getSetting("osdPosition") === "right-center"
+                ? parent.verticalCenter : undefined
+            top: Services.ShellConfig.getSetting("osdPosition") === "top-center"
+                ? parent.top : undefined
+            bottom: Services.ShellConfig.getSetting("osdPosition") === "bottom-center"
+                ? parent.bottom : undefined
+            right: Services.ShellConfig.getSetting("osdPosition") === "right-center"
+                ? parent.right : undefined
+            topMargin: 36
+            bottomMargin: 36
+            rightMargin: 36
+        }
 
         scale: root.isShowing ? 1.0 : 0.92
         opacity: root.isShowing ? 1.0 : 0.0
@@ -88,7 +99,7 @@ PanelWindow {
             radius: 23
             color: "transparent"
             border.width: 1
-            border.color: "#1effffff"
+            border.color: Services.ShellConfig.accentWithAlpha(0.1176)
         }
 
         RowLayout {

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import Quickshell.Widgets
+import "../services" as Services
 
 Item {
     id: root
@@ -8,9 +9,9 @@ Item {
     property var metrics: null
     property var mediaService: null
     property bool active: false
-    property color textColor: "#cdd6f4"
-    property color mutedColor: "#6c7086"
-    property color accentColor: "#cba6f7"
+    property color textColor: Services.ShellConfig.textPrimary
+    property color mutedColor: Services.ShellConfig.textSecondary
+    property color accentColor: Services.ShellConfig.accentColor
     property string fontFamily: "Red Hat Text"
     property string iconFontFamily: "Symbols Nerd Font"
 
@@ -61,9 +62,9 @@ Item {
                 Layout.minimumHeight: 72
                 Layout.maximumHeight: 72
                 radius: 16
-                color: "#0d0e14"
+                color: Services.ShellConfig.bgCard
                 border.width: 1
-                border.color: "#1a1b26"
+                border.color: Services.ShellConfig.borderSubtle
 
                 RowLayout {
                     anchors.fill: parent
@@ -112,9 +113,9 @@ Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 radius: 16
-                color: "#0d0e14"
+                color: Services.ShellConfig.bgCard
                 border.width: 1
-                border.color: "#1a1b26"
+                border.color: Services.ShellConfig.borderSubtle
 
                 RowLayout {
                     anchors.fill: parent
@@ -125,9 +126,9 @@ Item {
                         Layout.preferredWidth: 64
                         Layout.preferredHeight: 64
                         radius: 10
-                        color: "#181923"
+                        color: Services.ShellConfig.bgHover
                         border.width: 1
-                        border.color: "#1a1b26"
+                        border.color: Services.ShellConfig.borderSubtle
 
                         Text {
                             anchors.centerIn: parent

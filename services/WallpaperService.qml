@@ -6,15 +6,31 @@ Item {
     id: root
 
     property string wallpaperDirectory: Quickshell.env("HOME") + "/Pictures/Wallpapers"
+    property string fitMode: "fill"
+    property string transitionEffect: "zoom"
+    property int transitionDuration: 650
+    property bool autoRotate: false
+    property int autoRotateMinutes: 30
     readonly property string fallbackDirectory: Quickshell.env("HOME") + "/Wallpapers"
     property var paths: []
     property bool scanning: false
     property string errorMessage: ""
     property string pendingPath: ""
     property string currentPath: ""
+    property string transitionFromPath: ""
+    property string transitionToPath: ""
+    property real transitionProgress: 0
+    property bool transitionActive: false
     property string scanOutput: ""
     property bool scannedFallback: false
     property bool stoppingForReplacement: false
+
+    onFitModeChanged: {
+        if (root.currentPath.length > 0)
+            root.startApply(root.currentPath);
+    }
+
+    onWallpaperDirectoryChanged: root.scan()
 
     function scanDirectory(path) {
         root.scanOutput = "";
@@ -64,7 +80,23 @@ Item {
             console.warn("WallpaperService: refusing an unknown wallpaper path");
             return;
         }
-        root.startApply(path);
+
+        const fromPath = root.transitionActive
+            ? root.transitionFromPath : root.currentPath;
+        root.pendingPath = path;
+        if (fromPath.length === 0 || fromPath === path
+                || root.transitionEffect === "none" || root.transitionDuration <= 0) {
+            transitionAnimation.stop();
+            root.transitionActive = false;
+            root.startApply(path);
+            return;
+        }
+
+        root.transitionFromPath = fromPath;
+        root.transitionToPath = path;
+        root.transitionProgress = 0;
+        root.transitionActive = true;
+        transitionAnimation.restart();
     }
 
     function moveWallpaper(direction) {
@@ -74,7 +106,9 @@ Item {
             return;
         }
 
-        const currentIndex = root.paths.indexOf(root.currentPath);
+        const selectedPath = root.transitionActive
+            ? root.transitionToPath : root.currentPath;
+        const currentIndex = root.paths.indexOf(selectedPath);
         const nextIndex = currentIndex < 0
             ? (direction > 0 ? 0 : count - 1)
             : (currentIndex + direction + count) % count;
@@ -108,15 +142,17 @@ Item {
         const path = root.pendingPath;
         if (path.length === 0)
             return;
+        revealTimer.stop();
         applyProcess.exec([
             "sh", "-c",
             "save_path() { mkdir -p \"$HOME/.cache\" && printf '%s\\n' \"$1\" > \"$HOME/.cache/current_wallpaper\"; }; " +
+            "if command -v swaybg >/dev/null 2>&1; then save_path \"$1\" && exec swaybg -i \"$1\" -m \"$2\" -c \"#000000\"; fi; " +
             "if command -v swww >/dev/null 2>&1; then " +
+            "if [ \"$2\" != \"fill\" ]; then echo 'WallpaperService: swaybg is required for non-fill modes' >&2; exit 127; fi; " +
             "swww img --transition-type grow --transition-pos center --transition-duration 1.2 \"$1\" && { save_path \"$1\"; exit 0; }; " +
             "fi; " +
-            "if command -v swaybg >/dev/null 2>&1; then save_path \"$1\" && exec swaybg -i \"$1\" -m fill; fi; " +
             "exit 127",
-            "launcher", path
+            "launcher", path, root.fitMode
         ]);
     }
 
@@ -133,6 +169,34 @@ Item {
             }
             root.startApplyNow();
         }
+    }
+
+    Timer {
+        interval: Math.max(1, root.autoRotateMinutes) * 60000
+        running: root.autoRotate
+        repeat: true
+        onTriggered: root.next()
+    }
+
+    NumberAnimation {
+        id: transitionAnimation
+        target: root
+        property: "transitionProgress"
+        from: 0
+        to: 1
+        duration: Math.max(200, Math.min(1000, root.transitionDuration))
+        easing.type: Easing.OutCubic
+        onFinished: {
+            root.transitionToPath = root.pendingPath;
+            root.startApply(root.pendingPath);
+        }
+    }
+
+    Timer {
+        id: revealTimer
+        interval: 100
+        repeat: false
+        onTriggered: root.transitionActive = false
     }
 
     Process {
@@ -180,14 +244,25 @@ Item {
                     console.warn("WallpaperService:", text.trim());
             }
         }
+        onStarted: {
+            if (root.transitionActive && root.transitionProgress >= 1
+                    && !root.stoppingForReplacement) {
+                revealTimer.restart();
+            }
+        }
         onExited: (code, status) => {
             if (root.stoppingForReplacement) {
                 root.stoppingForReplacement = false;
                 return;
             }
-            if (code === 0)
+            if (code === 0) {
+                if (root.transitionActive && root.transitionProgress >= 1)
+                    revealTimer.restart();
                 return;
-            console.warn("WallpaperService: swww/swaybg could not apply the selected wallpaper (exit code", code, ")");
+            }
+            revealTimer.stop();
+            root.transitionActive = false;
+            console.warn("WallpaperService: swaybg/swww could not apply the selected wallpaper (exit code", code, ")");
         }
     }
 }

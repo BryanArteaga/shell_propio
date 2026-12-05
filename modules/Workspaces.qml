@@ -3,15 +3,16 @@ import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import "../services" as Services
 
 Item {
     id: root
 
     property string outputName: ""
-    property color surfaceColor: "#000000"
-    property color activeColor: "#cba6f7"
-    property color inactiveColor: "#4a4d5c"
-    property color hoverColor: "#8a8ea3"
+    property color surfaceColor: Services.ShellConfig.bgPrimary
+    property color activeColor: Services.ShellConfig.accentColor
+    property color inactiveColor: Services.ShellConfig.accentMuted
+    property color hoverColor: Services.ShellConfig.textSecondary
     property color urgentColor: "#f38ba8"
 
     property var workspaces: []

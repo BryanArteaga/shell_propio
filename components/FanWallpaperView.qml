@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import "../services" as Services
 
 Item {
     id: root
@@ -121,7 +122,7 @@ Item {
                 id: shadowSource
                 anchors.fill: preview
                 radius: preview.radius
-                color: "#0d0e14"
+                color: Services.ShellConfig.bgCard
                 visible: false
                 layer.enabled: true
             }
@@ -141,9 +142,9 @@ Item {
                 id: preview
                 anchors.fill: parent
                 radius: 18
-                color: "#0d0e14"
+                color: Services.ShellConfig.bgCard
                 border.width: card.isCurrent ? 3 : 2
-                border.color: card.isCurrent ? "#cba6f7" : "#1a1b26"
+                border.color: card.isCurrent ? Services.ShellConfig.accentColor : Services.ShellConfig.borderSubtle
                 clip: true
                 antialiasing: true
 
@@ -171,7 +172,7 @@ Item {
                     id: roundedImageMask
                     anchors.fill: wallpaperImage
                     radius: Math.max(0, preview.radius - preview.border.width)
-                    color: "#ffffff"
+                    color: Services.ShellConfig.textPrimary
                     visible: false
                     antialiasing: true
                     layer.enabled: true
@@ -207,7 +208,7 @@ Item {
                         anchors.centerIn: parent
                         width: parent.width - 18
                         text: root.wallpaperName(root.wallpaperService.paths[card.wallpaperIndex])
-                        color: "#ffffff"
+                        color: Services.ShellConfig.textPrimary
                         font.family: "Red Hat Text"
                         font.pixelSize: card.isCurrent ? 14 : 12
                         font.weight: card.isCurrent ? Font.Bold : Font.Medium

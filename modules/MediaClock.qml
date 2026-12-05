@@ -2,17 +2,20 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Services.Mpris
+import "../services" as Services
 
 Item {
     id: root
 
-    property color textColor: "#ffffff"
-    property color mutedColor: "#9aa0b0"
-    property color separatorColor: "#45475a"
-    property color accentColor: "#cba6f7"
+    property color textColor: Services.ShellConfig.textPrimary
+    property color mutedColor: Services.ShellConfig.textSecondary
+    property color separatorColor: Services.ShellConfig.borderMuted
+    property color accentColor: Services.ShellConfig.accentColor
     property string fontFamily: "Red Hat Text"
     property string iconFontFamily: "Symbols Nerd Font"
     property var mediaService: null
+    property bool clockVisible: true
+    property bool compactMediaVisible: true
 
     signal dashboardRequested()
     signal mediaRequested()
@@ -48,6 +51,7 @@ Item {
 
         Item {
             id: timeDateButton
+            visible: root.clockVisible
             Layout.preferredWidth: timeDateRow.implicitWidth
             Layout.preferredHeight: 24
 
@@ -57,6 +61,7 @@ Item {
                 spacing: 8
 
                 Text {
+                    visible: root.clockVisible
                     text: Qt.formatDateTime(clock.date, "HH:mm")
                     color: root.textColor
                     font.family: root.fontFamily
@@ -65,6 +70,7 @@ Item {
                 }
 
                 Text {
+                    visible: root.clockVisible
                     text: "|"
                     color: root.separatorColor
                     font.family: root.fontFamily
@@ -72,6 +78,7 @@ Item {
                 }
 
                 Text {
+                    visible: root.clockVisible
                     text: Qt.formatDateTime(clock.date, "ddd, d MMM").replace(/\./g, "")
                     color: root.mutedColor
                     font.family: root.fontFamily
@@ -89,7 +96,7 @@ Item {
 
         Text {
             id: mediaSeparator
-            visible: root.showMedia
+            visible: root.showMedia && root.compactMediaVisible
             text: "|"
             color: root.separatorColor
             font.family: root.fontFamily
@@ -98,7 +105,7 @@ Item {
 
         Item {
             id: mediaButton
-            visible: root.showMedia
+            visible: root.showMedia && root.compactMediaVisible
             Layout.preferredWidth: mediaRow.implicitWidth
             Layout.preferredHeight: 24
 

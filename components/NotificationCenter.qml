@@ -3,6 +3,7 @@ import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
+import "../services" as Services
 
 Item {
     id: root
@@ -11,11 +12,11 @@ Item {
     property var parentWindow: null
     property bool open: false
 
-    property color surfaceColor: "#000000"
-    property color textColor: "#ffffff"
-    property color mutedColor: "#9aa0b0"
-    property color bodyColor: "#cdd6f4"
-    property color accentColor: "#cba6f7"
+    property color surfaceColor: Services.ShellConfig.bgPrimary
+    property color textColor: Services.ShellConfig.textPrimary
+    property color mutedColor: Services.ShellConfig.textSecondary
+    property color bodyColor: Services.ShellConfig.textPrimary
+    property color accentColor: Services.ShellConfig.accentColor
     property string fontFamily: "Red Hat Text"
     property string iconFontFamily: "Symbols Nerd Font"
     readonly property Item inputItem: bellButton
@@ -59,7 +60,7 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: height / 2
-            color: "#18ffffff"
+            color: Services.ShellConfig.accentWithAlpha(0.0941)
             opacity: (bellMouse.containsMouse || root.open) ? 1.0 : 0.0
             Behavior on opacity { NumberAnimation { duration: 120 } }
         }
@@ -157,7 +158,7 @@ Item {
                 radius: 20
                 color: root.surfaceColor
                 border.width: 1
-                border.color: "#22ffffff"
+                border.color: Services.ShellConfig.accentWithAlpha(0.1333)
                 visible: false
                 layer.enabled: true
             }
@@ -178,7 +179,7 @@ Item {
                 radius: 20
                 color: "transparent"
                 border.width: 1
-                border.color: "#22ffffff"
+                border.color: Services.ShellConfig.accentWithAlpha(0.1333)
             }
 
             ColumnLayout {
@@ -209,7 +210,7 @@ Item {
                         height: 18
                         width: countLabel.implicitWidth + 10
                         radius: 9
-                        color: "#22cba6f7"
+                        color: Services.ShellConfig.accentWithAlpha(0.1333)
 
                         Text {
                             id: countLabel
@@ -231,7 +232,7 @@ Item {
                         height: 22
                         width: clearRow.implicitWidth + 14
                         radius: 11
-                        color: (canClear && clearMouse.containsMouse) ? "#1fffffff" : "#10ffffff"
+                        color: (canClear && clearMouse.containsMouse) ? Services.ShellConfig.accentWithAlpha(0.1216) : Services.ShellConfig.accentWithAlpha(0.0627)
                         opacity: canClear ? 1.0 : 0.4
 
                         Behavior on color { ColorAnimation { duration: 120 } }
@@ -278,9 +279,9 @@ Item {
                     Layout.fillWidth: true
                     height: 36
                     radius: 12
-                    color: "#0dffffff"
+                    color: Services.ShellConfig.accentWithAlpha(0.0510)
                     border.width: 1
-                    border.color: (root.service && root.service.dnd) ? "#33cba6f7" : "#12ffffff"
+                    border.color: (root.service && root.service.dnd) ? Services.ShellConfig.accentWithAlpha(0.2000) : Services.ShellConfig.accentWithAlpha(0.0706)
 
                     RowLayout {
                         anchors {
@@ -313,7 +314,7 @@ Item {
                             width: 34
                             height: 18
                             radius: 9
-                            color: active ? root.accentColor : "#2c2e3b"
+                            color: active ? root.accentColor : Services.ShellConfig.borderMuted
 
                             Behavior on color { ColorAnimation { duration: 160 } }
 
@@ -323,7 +324,9 @@ Item {
                                 radius: 7
                                 y: 2
                                 x: dndTrack.active ? (parent.width - width - 2) : 2
-                                color: dndTrack.active ? "#000000" : "#cdd6f4"
+                                color: dndTrack.active
+                                    ? Services.ShellConfig.textOnPrimary
+                                    : Services.ShellConfig.textPrimary
 
                                 Behavior on x {
                                     NumberAnimation {
@@ -374,7 +377,7 @@ Item {
 
                         Text {
                             text: "Reintentar"
-                            color: "#ffffff"
+                            color: Services.ShellConfig.textPrimary
                             font.family: root.fontFamily
                             font.pixelSize: 11
                             font.weight: Font.DemiBold
@@ -403,7 +406,7 @@ Item {
                             text: (root.service && root.service.dnd)
                                 ? String.fromCodePoint(0xf009b)
                                 : String.fromCodePoint(0xf009c)
-                            color: "#45475a"
+                            color: Services.ShellConfig.borderMuted
                             font.family: root.iconFontFamily
                             font.pixelSize: 26
                         }
@@ -434,9 +437,9 @@ Item {
                             width: historyList.width
                             height: histContent.implicitHeight + 18
                             radius: 14
-                            color: "#0effffff"
+                            color: Services.ShellConfig.accentWithAlpha(0.0549)
                             border.width: 1
-                            border.color: histHover.hovered ? "#33cba6f7" : "#14ffffff"
+                            border.color: histHover.hovered ? Services.ShellConfig.accentWithAlpha(0.2000) : Services.ShellConfig.accentWithAlpha(0.0784)
 
                             Behavior on border.color { ColorAnimation { duration: 120 } }
 
@@ -464,7 +467,7 @@ Item {
                                     Rectangle {
                                         anchors.fill: parent
                                         radius: 8
-                                        color: "#18cba6f7"
+                                        color: Services.ShellConfig.accentWithAlpha(0.0941)
                                         visible: !parent.hasValidIcon
                                     }
 

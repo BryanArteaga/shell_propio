@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Widgets
+import "../services" as Services
 
 PanelWindow {
     id: root
@@ -11,18 +12,24 @@ PanelWindow {
     required property var service
     property string fontFamily: "Red Hat Text"
     property string iconFontFamily: "Symbols Nerd Font"
-    property color surfaceColor: "#000000"
-    property color accentColor: "#cba6f7"
-    property color bodyColor: "#cdd6f4"
+    property color surfaceColor: Services.ShellConfig.bgPrimary
+    property color accentColor: Services.ShellConfig.accentColor
+    property color bodyColor: Services.ShellConfig.textPrimary
 
     anchors {
-        top: true
-        right: true
+        top: root.service.popupPosition !== "bottom-right"
+        bottom: root.service.popupPosition === "bottom-right"
+        left: root.service.popupPosition === "top-center"
+        right: root.service.popupPosition === "top-center"
+            || root.service.popupPosition === "top-right"
+            || root.service.popupPosition === "bottom-right"
     }
 
     margins {
-        top: 46
-        right: 16
+        top: root.service.popupPosition !== "bottom-right" ? 46 : 0
+        bottom: root.service.popupPosition === "bottom-right" ? 16 : 0
+        right: root.service.popupPosition === "top-center" ? 0 : 16
+        left: root.service.popupPosition === "top-center" ? 0 : 16
     }
 
     color: "transparent"
@@ -49,9 +56,13 @@ PanelWindow {
         width: 340
         spacing: 10
         anchors {
-            top: parent.top
+            top: root.service.popupPosition !== "bottom-right" ? parent.top : undefined
+            bottom: root.service.popupPosition === "bottom-right" ? parent.bottom : undefined
+            horizontalCenter: root.service.popupPosition === "top-center"
+                ? parent.horizontalCenter : undefined
+            right: root.service.popupPosition === "top-center" ? undefined : parent.right
             topMargin: 2
-            right: parent.right
+            bottomMargin: 2
             rightMargin: 4
         }
 
@@ -141,7 +152,7 @@ PanelWindow {
                         color: "transparent"
                         contentUnderBorder: true
                         border.width: 1
-                        border.color: cardSlot.hovered ? "#55cba6f7" : "#26cba6f7"
+                        border.color: cardSlot.hovered ? Services.ShellConfig.accentWithAlpha(0.3333) : Services.ShellConfig.accentWithAlpha(0.1490)
 
                         Behavior on border.color {
                             ColorAnimation { duration: 150 }
@@ -192,9 +203,9 @@ PanelWindow {
                                 Rectangle {
                                     anchors.fill: parent
                                     radius: 11
-                                    color: "#16cba6f7"
+                                    color: Services.ShellConfig.accentWithAlpha(0.0863)
                                     border.width: 1
-                                    border.color: "#26cba6f7"
+                                    border.color: Services.ShellConfig.accentWithAlpha(0.1490)
                                     visible: !parent.hasValidIcon
                                 }
 
@@ -233,7 +244,7 @@ PanelWindow {
                                     Text {
                                         Layout.fillWidth: true
                                         text: cardSlot.modelData.summary
-                                        color: "#ffffff"
+                                        color: Services.ShellConfig.textPrimary
                                         font.family: root.fontFamily
                                         font.pixelSize: 13
                                         font.weight: Font.Bold
@@ -248,7 +259,7 @@ PanelWindow {
                                         Layout.preferredHeight: 22
                                         Layout.alignment: Qt.AlignTop
                                         radius: 11
-                                        color: closeMouse.containsMouse ? "#24ffffff" : "transparent"
+                                        color: closeMouse.containsMouse ? Services.ShellConfig.accentWithAlpha(0.1412) : "transparent"
 
                                         Behavior on color {
                                             ColorAnimation { duration: 120 }
@@ -257,7 +268,9 @@ PanelWindow {
                                         Text {
                                             anchors.centerIn: parent
                                             text: "×"
-                                            color: closeMouse.containsMouse ? "#ffffff" : "#9aa0b0"
+                                            color: closeMouse.containsMouse
+                                                ? Services.ShellConfig.textPrimary
+                                                : Services.ShellConfig.textSecondary
                                             font.family: root.fontFamily
                                             font.pixelSize: 15
                                             font.weight: Font.Medium
@@ -304,9 +317,9 @@ PanelWindow {
                                     height: 24
                                     width: actionLabel.implicitWidth + 18
                                     radius: 10
-                                    color: actionMouse.containsMouse ? "#32cba6f7" : "#18cba6f7"
+                                    color: actionMouse.containsMouse ? Services.ShellConfig.accentWithAlpha(0.1961) : Services.ShellConfig.accentWithAlpha(0.0941)
                                     border.width: 1
-                                    border.color: actionMouse.containsMouse ? root.accentColor : "#44cba6f7"
+                                    border.color: actionMouse.containsMouse ? root.accentColor : Services.ShellConfig.accentWithAlpha(0.2667)
 
                                     Behavior on color { ColorAnimation { duration: 120 } }
                                     Behavior on border.color { ColorAnimation { duration: 120 } }
@@ -315,7 +328,7 @@ PanelWindow {
                                         id: actionLabel
                                         anchors.centerIn: parent
                                         text: actionBtn.modelData.text
-                                        color: "#ffffff"
+                                        color: Services.ShellConfig.textPrimary
                                         font.family: root.fontFamily
                                         font.pixelSize: 11
                                         font.weight: Font.Medium

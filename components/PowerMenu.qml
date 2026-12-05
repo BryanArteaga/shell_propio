@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import "../services" as Services
 
 PanelWindow {
     id: root
@@ -14,6 +15,7 @@ PanelWindow {
     signal closeRequested()
     signal toggleRequested()
     signal lockRequested()
+    signal shutdownRequested(string message, int icon, var command)
 
     readonly property var actions: [
         { label: "Bloquear", icon: 0xf033e },
@@ -40,6 +42,15 @@ PanelWindow {
             ["loginctl", "reboot"],
             ["loginctl", "poweroff"]
         ];
+
+        if (index >= 2) {
+            const messages = [
+                "", "", "Cerrando sesión...", "Reiniciando...", "Apagando..."
+            ];
+            root.shutdownRequested(messages[index], root.actions[index].icon, commands[index]);
+            return;
+        }
+
         Quickshell.execDetached(commands[index]);
     }
 
@@ -67,7 +78,8 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: "#75000000"
+        color: Qt.rgba(0, 0, 0,
+            Number(Services.ShellConfig.getSetting("modalBackdropOpacity")))
         visible: root.active
 
         MouseArea {
@@ -82,10 +94,10 @@ PanelWindow {
         id: card
         width: 240
         height: 324
-        radius: 24
-        color: "#000000"
+        radius: Services.ShellConfig.getSetting("radiusMode") === "compact" ? 16 : 24
+        color: Services.ShellConfig.bgPrimary
         border.width: 1
-        border.color: "#1a1b26"
+        border.color: Services.ShellConfig.borderSubtle
         anchors {
             right: parent.right
             rightMargin: 24
@@ -106,7 +118,7 @@ PanelWindow {
             id: shadowSource
             anchors.fill: parent
             radius: parent.radius
-            color: "#000000"
+            color: Services.ShellConfig.bgPrimary
             visible: false
             layer.enabled: true
         }
@@ -156,7 +168,7 @@ PanelWindow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 28
                     text: "Sesión"
-                    color: "#cdd6f4"
+                    color: Services.ShellConfig.textPrimary
                     font.family: "Red Hat Text"
                     font.pixelSize: 14
                     font.weight: Font.DemiBold
@@ -175,7 +187,7 @@ PanelWindow {
                         Layout.preferredHeight: 48
                         radius: 14
                         color: root.selectedIndex === actionRow.index
-                            ? "#161722" : "transparent"
+                            ? Services.ShellConfig.bgHover : "transparent"
 
                         Rectangle {
                             anchors {
@@ -185,7 +197,7 @@ PanelWindow {
                             }
                             width: 3
                             radius: 2
-                            color: "#cba6f7"
+                            color: Services.ShellConfig.accentColor
                             visible: root.selectedIndex === actionRow.index
                         }
 
@@ -199,7 +211,7 @@ PanelWindow {
                                 Layout.preferredWidth: 20
                                 text: String.fromCodePoint(actionRow.modelData.icon)
                                 color: root.selectedIndex === actionRow.index
-                                    ? "#cba6f7" : "#cdd6f4"
+                                    ? Services.ShellConfig.accentColor : Services.ShellConfig.textPrimary
                                 font.family: "Symbols Nerd Font"
                                 font.pixelSize: 16
                             }
@@ -207,7 +219,7 @@ PanelWindow {
                             Text {
                                 Layout.fillWidth: true
                                 text: actionRow.modelData.label
-                                color: "#cdd6f4"
+                                color: Services.ShellConfig.textPrimary
                                 font.family: "Red Hat Text"
                                 font.pixelSize: 12
                                 font.weight: Font.Medium
@@ -218,12 +230,12 @@ PanelWindow {
                                 Layout.preferredWidth: 26
                                 Layout.preferredHeight: 26
                                 radius: 8
-                                color: "#161722"
+                                color: Services.ShellConfig.bgHover
 
                                 Text {
                                     anchors.centerIn: parent
                                     text: actionRow.index + 1
-                                    color: "#cba6f7"
+                                    color: Services.ShellConfig.accentColor
                                     font.family: "Red Hat Text"
                                     font.pixelSize: 11
                                     font.weight: Font.Bold

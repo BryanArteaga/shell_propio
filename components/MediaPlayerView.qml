@@ -3,6 +3,7 @@ import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell.Services.Mpris
 import Quickshell.Widgets
+import "../services" as Services
 
 Item {
     id: root
@@ -10,9 +11,10 @@ Item {
     property var mediaService: null
     property var selectedPlayer: null
     property bool active: false
-    property color textColor: "#cdd6f4"
-    property color mutedColor: "#a6adc8"
-    property color accentColor: "#cba6f7"
+    property bool showProgress: true
+    property color textColor: Services.ShellConfig.textPrimary
+    property color mutedColor: Services.ShellConfig.textSecondary
+    property color accentColor: Services.ShellConfig.accentColor
     property string fontFamily: "Red Hat Text"
     property string iconFontFamily: "Symbols Nerd Font"
     property real spectrumPhase: 0
@@ -164,7 +166,7 @@ Item {
                 width: 120
                 height: 120
                 radius: 60
-                color: "#ffffff"
+                color: Services.ShellConfig.textPrimary
                 visible: false
                 layer.enabled: true
                 layer.smooth: true
@@ -224,7 +226,7 @@ Item {
             Text {
                 Layout.fillWidth: true
                 text: root.player ? (root.player.trackAlbum || "Álbum desconocido") : ""
-                color: "#6c7086"
+                color: Services.ShellConfig.textSecondary
                 font.family: root.fontFamily
                 font.pixelSize: 11
                 elide: Text.ElideRight
@@ -233,6 +235,7 @@ Item {
             Item {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 10
+                visible: root.showProgress
 
                 Rectangle {
                     id: progressTrack
@@ -243,7 +246,7 @@ Item {
                     }
                     height: 4
                     radius: 2
-                    color: "#292b38"
+                    color: Services.ShellConfig.borderMuted
 
                     Rectangle {
                         width: progressTrack.width * (root.player && root.player.length > 0
@@ -273,14 +276,14 @@ Item {
                 Layout.fillWidth: true
                 Text {
                     text: root.player ? root.formatTime(root.displayedPosition) : "0:00"
-                    color: "#6c7086"
+                    color: Services.ShellConfig.textSecondary
                     font.family: root.fontFamily
                     font.pixelSize: 9
                 }
                 Item { Layout.fillWidth: true }
                 Text {
                     text: root.player ? root.formatTime(root.player.length) : "0:00"
-                    color: "#6c7086"
+                    color: Services.ShellConfig.textSecondary
                     font.family: root.fontFamily
                     font.pixelSize: 9
                 }
@@ -294,7 +297,7 @@ Item {
 
                 Text {
                     text: String.fromCodePoint(0xf04ae)
-                    color: root.player && root.player.canGoPrevious ? root.textColor : "#6c7086"
+                    color: root.player && root.player.canGoPrevious ? root.textColor : Services.ShellConfig.textSecondary
                     font.family: root.iconFontFamily
                     font.pixelSize: 18
                     MouseArea {
@@ -316,7 +319,7 @@ Item {
                         anchors.centerIn: parent
                         text: root.playing
                             ? String.fromCodePoint(0xf03e4) : String.fromCodePoint(0xf040a)
-                        color: "#000000"
+                        color: Services.ShellConfig.bgPrimary
                         font.family: root.iconFontFamily
                         font.pixelSize: 19
                     }
@@ -331,7 +334,7 @@ Item {
 
                 Text {
                     text: String.fromCodePoint(0xf04ad)
-                    color: root.player && root.player.canGoNext ? root.textColor : "#6c7086"
+                    color: root.player && root.player.canGoNext ? root.textColor : Services.ShellConfig.textSecondary
                     font.family: root.iconFontFamily
                     font.pixelSize: 18
                     MouseArea {
@@ -358,9 +361,11 @@ Item {
                     width: playerName.implicitWidth + 18
                     height: 21
                     radius: 11
-                    color: root.player === playerPill.modelData ? "#22cba6f7" : "#0d0e14"
+                    color: root.player === playerPill.modelData
+                        ? Services.ShellConfig.accentWithAlpha(0.1333)
+                        : Services.ShellConfig.bgCard
                     border.width: 1
-                    border.color: root.player === playerPill.modelData ? root.accentColor : "#1a1b26"
+                    border.color: root.player === playerPill.modelData ? root.accentColor : Services.ShellConfig.borderSubtle
 
                     Text {
                         id: playerName

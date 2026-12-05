@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import "../services" as Services
 
 PanelWindow {
     id: root
@@ -15,8 +16,22 @@ PanelWindow {
 
     readonly property string currentStyle: root.shellConfig
         ? root.shellConfig.wallpaperStyle : "hancore"
+    readonly property string fitMode: root.shellConfig
+        ? root.shellConfig.wallpaperFitMode : "fill"
     readonly property bool hancoreStyle: root.currentStyle === "hancore"
     readonly property bool fanStyle: root.currentStyle === "fan"
+    readonly property var fitModes: ["fill", "fit", "stretch", "center", "tile"]
+
+    readonly property string fitModeLabel: {
+        const labels = {
+            fill: "Rellenar",
+            fit: "Contener",
+            stretch: "Estirar",
+            center: "Centrar",
+            tile: "Mosaico"
+        };
+        return labels[root.fitMode] || "Rellenar";
+    }
 
     signal closeRequested()
     signal toggleRequested()
@@ -51,6 +66,14 @@ PanelWindow {
 
     function prevWallpaper() {
         root.stepSelection(-1);
+    }
+
+    function cycleFitMode() {
+        const index = root.fitModes.indexOf(root.fitMode);
+        const nextMode = root.fitModes[(index + 1 + root.fitModes.length)
+            % root.fitModes.length];
+        if (root.shellConfig)
+            root.shellConfig.setWallpaperFitMode(nextMode);
     }
 
     function applySelection() {
@@ -100,12 +123,61 @@ PanelWindow {
             if (root.wallpaperService)
                 root.wallpaperService.prev();
         }
+        function setFitMode(mode: string): void {
+            if (root.shellConfig)
+                root.shellConfig.setWallpaperFitMode(mode);
+            else
+                console.warn("WallpaperSwitcher: ShellConfig is unavailable");
+        }
+    }
+
+    Rectangle {
+        id: fitModeButton
+        z: 3
+        visible: root.active
+        width: 146
+        height: 36
+        radius: 18
+        color: Services.ShellConfig.bgPrimary
+        border.width: 1
+        border.color: Services.ShellConfig.borderSubtle
+        anchors {
+            top: parent.top
+            right: parent.right
+            topMargin: 28
+            rightMargin: 32
+        }
+
+        Row {
+            anchors.centerIn: parent
+            spacing: 8
+            Text {
+                text: "Ajuste"
+                color: Services.ShellConfig.textSecondary
+                font.family: "Red Hat Text"
+                font.pixelSize: 10
+            }
+            Text {
+                text: root.fitModeLabel + "  ↻"
+                color: Services.ShellConfig.accentColor
+                font.family: "Red Hat Text"
+                font.pixelSize: 10
+                font.weight: Font.DemiBold
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.cycleFitMode()
+        }
     }
 
     Rectangle {
         id: backdrop
         anchors.fill: parent
-        color: "#75000000"
+        color: Qt.rgba(0, 0, 0,
+            Number(Services.ShellConfig.getSetting("modalBackdropOpacity")))
         opacity: root.active ? 1 : 0
         Behavior on opacity {
             NumberAnimation { duration: 180 }
@@ -196,9 +268,9 @@ PanelWindow {
         width: Math.min(1180, parent.width - 32)
         height: 270
         radius: 24
-        color: "#000000"
+        color: Services.ShellConfig.bgPrimary
         border.width: 1
-        border.color: "#1a1b26"
+        border.color: Services.ShellConfig.borderSubtle
         anchors {
             horizontalCenter: parent.horizontalCenter
             bottom: parent.bottom
@@ -215,7 +287,7 @@ PanelWindow {
             id: shadowSource
             anchors.fill: parent
             radius: parent.radius
-            color: "#000000"
+            color: Services.ShellConfig.bgPrimary
             visible: false
             layer.enabled: true
         }
@@ -323,7 +395,7 @@ PanelWindow {
                             id: cardShadowSource
                             anchors.fill: wallpaperPreview
                             radius: wallpaperPreview.radius
-                            color: "#0d0e14"
+                            color: Services.ShellConfig.bgCard
                             visible: false
                             layer.enabled: true
                         }
@@ -345,9 +417,9 @@ PanelWindow {
                             width: 340
                             height: 192
                             radius: 16
-                            color: "#0d0e14"
+                            color: Services.ShellConfig.bgCard
                             border.width: wallpaperCard.selected ? 2 : 1
-                            border.color: wallpaperCard.selected ? "#cba6f7" : "#1a1b26"
+                            border.color: wallpaperCard.selected ? Services.ShellConfig.accentColor : Services.ShellConfig.borderSubtle
                             clip: true
 
                             Image {
@@ -387,7 +459,7 @@ PanelWindow {
                             return paths.length > 0
                                 ? root.wallpaperName(paths[carousel.currentIndex]) : "";
                         }
-                        color: "#cdd6f4"
+                        color: Services.ShellConfig.textPrimary
                         font.family: "Red Hat Text"
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
@@ -401,7 +473,7 @@ PanelWindow {
                             const count = root.wallpaperService ? root.wallpaperService.paths.length : 0;
                             return count > 0 ? (carousel.currentIndex + 1) + " / " + count : "0 / 0";
                         }
-                        color: "#6c7086"
+                        color: Services.ShellConfig.textSecondary
                         font.family: "Red Hat Text"
                         font.pixelSize: 10
                     }
@@ -414,7 +486,7 @@ PanelWindow {
                             : (root.wallpaperService && root.wallpaperService.errorMessage
                                 ? root.wallpaperService.errorMessage
                                 : "← / → · rueda · Enter aplicar · Esc cerrar")
-                        color: "#6c7086"
+                        color: Services.ShellConfig.textSecondary
                         font.family: "Red Hat Text"
                         font.pixelSize: 9
                         elide: Text.ElideRight

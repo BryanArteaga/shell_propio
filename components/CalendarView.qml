@@ -1,12 +1,13 @@
 import QtQuick
 import QtQuick.Layouts
+import "../services" as Services
 
 Item {
     id: root
 
-    property color textColor: "#cdd6f4"
-    property color mutedColor: "#6c7086"
-    property color accentColor: "#cba6f7"
+    property color textColor: Services.ShellConfig.textPrimary
+    property color mutedColor: Services.ShellConfig.textSecondary
+    property color accentColor: Services.ShellConfig.accentColor
     property string fontFamily: "Red Hat Text"
     property string iconFontFamily: "Symbols Nerd Font"
 
@@ -17,9 +18,9 @@ Item {
         id: calendarCard
         anchors.fill: parent
         radius: 16
-        color: "#0d0e14"
+        color: Services.ShellConfig.bgCard
         border.width: 1
-        border.color: "#1a1b26"
+        border.color: Services.ShellConfig.borderSubtle
 
         property int shownYear: new Date().getFullYear()
         property int shownMonth: new Date().getMonth()
@@ -148,7 +149,7 @@ Item {
                         Text {
                             anchors.centerIn: parent
                             text: String(parent.dayDate.getDate())
-                            color: parent.isToday ? "#000000"
+                            color: parent.isToday ? Services.ShellConfig.textOnPrimary
                                 : (parent.isCurrentMonth ? root.textColor : root.mutedColor)
                             font.family: root.fontFamily
                             font.pixelSize: 10

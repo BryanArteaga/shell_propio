@@ -29,6 +29,16 @@ Item {
             generationTimer.restart();
     }
 
+    function clearCache() {
+        root.maskPath = "";
+        cacheCleaner.exec([
+            "sh", "-c",
+            "if [ -d \"$1\" ]; then find \"$1\" -maxdepth 1 -type f -name '*.png' -delete; fi",
+            "depth-cache",
+            root.maskCacheDirectory
+        ]);
+    }
+
     function generateMask() {
         if (!root.enabled || root.generating || root.generatingFor.length === 0)
             return;
@@ -124,6 +134,27 @@ Item {
                 root.generatingFor = root.wallpaperPath;
                 if (root.enabled && root.generatingFor.length > 0)
                     generationTimer.restart();
+            }
+        }
+
+    }
+
+    Process {
+        id: cacheCleaner
+        stderr: StdioCollector {
+            onStreamFinished: {
+                if (text.trim().length > 0)
+                    console.warn("DepthService: could not clear mask cache:", text.trim());
+            }
+        }
+        onExited: (code, status) => {
+            if (code !== 0) {
+                console.warn("DepthService: cache cleanup failed with exit code", code);
+                return;
+            }
+            if (root.enabled && root.wallpaperPath.length > 0) {
+                root.generatingFor = root.wallpaperPath;
+                generationTimer.restart();
             }
         }
     }

@@ -4,12 +4,14 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
+import "../services" as Services
 
 Item {
     id: root
 
     property var parentWindow: null
     property var bluetoothService: null
+    property var shellConfig: null
     property bool wifiMenuOpen: false
     property bool bluetoothMenuOpen: false
     property string pendingWifiSsid: ""
@@ -17,10 +19,10 @@ Item {
     property var wifiNetworks: []
     property var wifiSavedProfiles: []
     property string wifiActiveProfile: ""
-    property color surfaceColor: "#000000"
-    property color textColor: "#cdd6f4"
-    property color mutedColor: "#9aa0b0"
-    property color accentColor: "#cba6f7"
+    property color surfaceColor: Services.ShellConfig.bgPrimary
+    property color textColor: Services.ShellConfig.textPrimary
+    property color mutedColor: Services.ShellConfig.textSecondary
+    property color accentColor: Services.ShellConfig.accentColor
     property color chargingColor: "#a6e3a1"
     property color lowBatteryColor: "#f38ba8"
     property string fontFamily: "Red Hat Text"
@@ -80,6 +82,7 @@ Item {
     }
 
     readonly property bool wifiConnected: wifiDevice !== null && wifiDevice.connected
+    readonly property bool wifiRadioEnabled: Networking.wifiEnabled
     readonly property string wifiLabel: {
         if (!Networking.wifiEnabled || !wifiConnected)
             return "Desconectado";
@@ -206,8 +209,13 @@ Item {
     }
 
     function setVolumePercent(value) {
-        const pct = Math.max(0, Math.min(150, Math.round(value)));
-        volStepProc.exec(["wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", (pct / 100).toFixed(2)]);
+        const limit = root.shellConfig
+            ? Number(root.shellConfig.getSetting("volumeLimit")) : 150;
+        const pct = Math.max(0, Math.min(limit, Math.round(value)));
+        volStepProc.exec([
+            "wpctl", "set-volume", "-l", (limit / 100).toFixed(2),
+            "@DEFAULT_AUDIO_SINK@", (pct / 100).toFixed(2)
+        ]);
     }
 
     function setBrightnessPercent(value) {
@@ -483,8 +491,13 @@ Item {
 
     function adjustVolume(delta) {
         const pct = Math.round(Math.abs(delta) * 100);
+        const limit = root.shellConfig
+            ? Number(root.shellConfig.getSetting("volumeLimit")) : 150;
         if (delta > 0) {
-            volStepProc.exec(["wpctl", "set-volume", "-l", "1.5", "@DEFAULT_AUDIO_SINK@", pct + "%+"]);
+            volStepProc.exec([
+                "wpctl", "set-volume", "-l", (limit / 100).toFixed(2),
+                "@DEFAULT_AUDIO_SINK@", pct + "%+"
+            ]);
         } else {
             volStepProc.exec(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", pct + "%-"]);
         }
@@ -744,7 +757,7 @@ Item {
         Rectangle {
             anchors.fill: parent
             radius: height / 2
-            color: "#18ffffff"
+            color: Services.ShellConfig.accentWithAlpha(0.0941)
             opacity: pill.hovered ? 1.0 : 0.0
             Behavior on opacity { NumberAnimation { duration: 120 } }
         }
@@ -802,6 +815,8 @@ Item {
         // 1. Keyboard layout (ES / EN)
         SystemPill {
             id: kbdPill
+            visible: !root.shellConfig
+                || Boolean(root.shellConfig.getSetting("showKeyboardLayout"))
             clickable: true
             onClicked: {
                 Quickshell.execDetached(["niri", "msg", "action", "switch-layout", "next"]);
@@ -829,7 +844,8 @@ Item {
         // 2. Brightness (icon only, expands on hover or value change)
         SystemPill {
             id: brightPill
-            visible: root.backlightPresent
+            visible: root.backlightPresent && (!root.shellConfig
+                || Boolean(root.shellConfig.getSetting("showBrightness")))
             wheelEnabled: true
             expanded: brightPill.hovered
             onWheelStep: dir => root.adjustBrightness(dir * 5)
@@ -854,6 +870,8 @@ Item {
         // 3. Volume (icon only, expands on hover or value change)
         SystemPill {
             id: volPill
+            visible: !root.shellConfig
+                || Boolean(root.shellConfig.getSetting("showVolume"))
             clickable: true
             wheelEnabled: true
             expanded: volPill.hovered
@@ -881,6 +899,8 @@ Item {
         // 4. Wi-Fi (icon only, shows network name on hover)
         SystemPill {
             id: wifiPill
+            visible: !root.shellConfig
+                || Boolean(root.shellConfig.getSetting("showWifi"))
             clickable: true
             expanded: wifiPill.hovered
             onClicked: {
@@ -912,7 +932,11 @@ Item {
         // 5. Bluetooth appears only while its adapter is powered
         SystemPill {
             id: bluetoothPill
-            visible: root.bluetoothService !== null && root.bluetoothService.powered
+            visible: root.bluetoothService !== null
+                && (!root.shellConfig
+                    || (Boolean(root.shellConfig.getSetting("showBluetooth"))
+                        && (!Boolean(root.shellConfig.getSetting("hideBluetoothWhenOff"))
+                            || root.bluetoothService.powered)))
             clickable: true
             expanded: bluetoothPill.hovered
             onClicked: {
@@ -945,7 +969,8 @@ Item {
         // 6. Battery
         SystemPill {
             id: batPill
-            visible: root.batteryPresent
+            visible: root.batteryPresent && (!root.shellConfig
+                || Boolean(root.shellConfig.getSetting("showBattery")))
             Row {
                 spacing: 5
                 Text {
@@ -1033,9 +1058,9 @@ Item {
                     bottomMargin: 12
                 }
                 radius: 20
-                color: "#000000"
+                color: Services.ShellConfig.bgPrimary
                 border.width: 1
-                border.color: "#1a1b26"
+                border.color: Services.ShellConfig.borderSubtle
                 visible: false
                 layer.enabled: true
             }
@@ -1122,7 +1147,7 @@ Item {
                         width: wifiNetworkList.width
                         height: 36
                         radius: 9
-                        color: wifiRowHover.containsMouse ? "#18ffffff" : "transparent"
+                        color: wifiRowHover.containsMouse ? Services.ShellConfig.accentWithAlpha(0.0941) : "transparent"
 
                         RowLayout {
                             anchors.fill: parent
@@ -1218,9 +1243,9 @@ Item {
                                 anchors.fill: parent
                                 z: -1
                                 radius: 8
-                                color: "#0d0e14"
+                                color: Services.ShellConfig.bgCard
                                 border.width: 1
-                                border.color: "#1a1b26"
+                                border.color: Services.ShellConfig.borderSubtle
                             }
                         }
 
@@ -1297,9 +1322,9 @@ Item {
                     bottomMargin: 12
                 }
                 radius: 20
-                color: "#000000"
+                color: Services.ShellConfig.bgPrimary
                 border.width: 1
-                border.color: "#1a1b26"
+                border.color: Services.ShellConfig.borderSubtle
                 visible: false
                 layer.enabled: true
             }
@@ -1394,7 +1419,7 @@ Item {
                         width: bluetoothDeviceList.width
                         height: 36
                         radius: 9
-                        color: bluetoothRowHover.containsMouse ? "#18ffffff" : "transparent"
+                        color: bluetoothRowHover.containsMouse ? Services.ShellConfig.accentWithAlpha(0.0941) : "transparent"
 
                         RowLayout {
                             anchors.fill: parent

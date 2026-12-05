@@ -4,6 +4,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
+import "../services" as Services
 
 PanelWindow {
     id: root
@@ -21,7 +22,9 @@ PanelWindow {
         const query = root.queryText.trim().toLowerCase();
         const entries = root.clipboardService ? root.clipboardService.entries : [];
         return entries.filter(entry => query.length === 0
-            || String(entry.preview || "").toLowerCase().includes(query));
+            || String(entry.preview || "").toLowerCase().includes(query))
+            .slice(0, root.clipboardService
+                ? Math.max(1, Number(root.clipboardService.maxEntries)) : 50);
     }
 
     function activateSelection() {
@@ -94,9 +97,14 @@ PanelWindow {
 
     Rectangle {
         anchors.fill: parent
-        color: "#99000000"
+        color: Qt.rgba(0, 0, 0,
+            Number(Services.ShellConfig.getSetting("modalBackdropOpacity")))
         opacity: root.active ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: 170 } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Services.ShellConfig.animationDuration(170)
+            }
+        }
     }
 
     MouseArea {
@@ -109,23 +117,33 @@ PanelWindow {
         id: panel
         width: 520
         height: 420
-        radius: 22
-        color: "#000000"
+        radius: Services.ShellConfig.getSetting("radiusMode") === "compact" ? 16 : 22
+        color: Services.ShellConfig.bgPrimary
         border.width: 1
-        border.color: "#1a1b26"
+        border.color: Services.ShellConfig.borderSubtle
         anchors.centerIn: parent
         opacity: root.active ? 1 : 0
         scale: root.active ? 1 : 0.95
         layer.enabled: true
         layer.smooth: true
-        Behavior on opacity { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 170; easing.type: Easing.OutCubic } }
+        Behavior on opacity {
+            NumberAnimation {
+                duration: Services.ShellConfig.animationDuration(170)
+                easing.type: Easing.OutCubic
+            }
+        }
+        Behavior on scale {
+            NumberAnimation {
+                duration: Services.ShellConfig.animationDuration(170)
+                easing.type: Easing.OutCubic
+            }
+        }
 
         Rectangle {
             id: shadowSource
             anchors.fill: parent
             radius: parent.radius
-            color: "#000000"
+            color: Services.ShellConfig.bgPrimary
             visible: false
             layer.enabled: true
         }
@@ -190,9 +208,9 @@ PanelWindow {
                     Layout.minimumHeight: 44
                     Layout.maximumHeight: 44
                     radius: 14
-                    color: "#0d0e14"
+                    color: Services.ShellConfig.bgCard
                     border.width: 1
-                    border.color: "#1a1b26"
+                    border.color: Services.ShellConfig.borderSubtle
 
                     RowLayout {
                         anchors.fill: parent
@@ -202,7 +220,7 @@ PanelWindow {
 
                         Text {
                             text: String.fromCodePoint(0xf035c)
-                            color: "#cba6f7"
+                            color: Services.ShellConfig.accentColor
                             font.family: "Symbols Nerd Font"
                             font.pixelSize: 16
                         }
@@ -215,9 +233,9 @@ PanelWindow {
                                 id: searchInput
                                 anchors.fill: parent
                                 verticalAlignment: TextInput.AlignVCenter
-                                color: "#cdd6f4"
-                                selectionColor: "#cba6f7"
-                                selectedTextColor: "#000000"
+                                color: Services.ShellConfig.textPrimary
+                                selectionColor: Services.ShellConfig.accentColor
+                                selectedTextColor: Services.ShellConfig.textOnPrimary
                                 font.family: "Red Hat Text"
                                 font.pixelSize: 12
                                 text: root.queryText
@@ -230,7 +248,7 @@ PanelWindow {
                                 anchors.fill: parent
                                 verticalAlignment: Text.AlignVCenter
                                 text: "Filtrar historial…"
-                                color: "#6c7086"
+                                color: Services.ShellConfig.textSecondary
                                 font.family: "Red Hat Text"
                                 font.pixelSize: 12
                                 visible: searchInput.text.length === 0
@@ -242,14 +260,16 @@ PanelWindow {
                             Layout.preferredWidth: 72
                             Layout.preferredHeight: 30
                             radius: 15
-                            color: wipeMouse.containsMouse ? "#1cffffff" : "#101116"
+                            color: wipeMouse.containsMouse
+                                ? Services.ShellConfig.accentWithAlpha(0.1098)
+                                : Services.ShellConfig.bgHover
                             border.width: 1
-                            border.color: "#1a1b26"
+                            border.color: Services.ShellConfig.borderSubtle
 
                             Text {
                                 anchors.centerIn: parent
                                 text: "Limpiar"
-                                color: "#cdd6f4"
+                                color: Services.ShellConfig.textPrimary
                                 font.family: "Red Hat Text"
                                 font.pixelSize: 10
                             }
@@ -275,9 +295,9 @@ PanelWindow {
                     Rectangle {
                         anchors.fill: parent
                         radius: 16
-                        color: "#0d0e14"
+                        color: Services.ShellConfig.bgCard
                         border.width: 1
-                        border.color: "#1a1b26"
+                        border.color: Services.ShellConfig.borderSubtle
                     }
 
                     ListView {
@@ -298,13 +318,13 @@ PanelWindow {
                             height: 44
                             radius: 12
                             color: root.selectedIndex === clipboardRow.index
-                                ? "#161722" : "transparent"
+                                ? Services.ShellConfig.bgHover : "transparent"
 
                             Rectangle {
                                 width: 3
                                 height: 26
                                 radius: 2
-                                color: "#cba6f7"
+                                color: Services.ShellConfig.accentColor
                                 anchors.left: parent.left
                                 anchors.verticalCenter: parent.verticalCenter
                                 visible: root.selectedIndex === clipboardRow.index
@@ -318,8 +338,10 @@ PanelWindow {
 
                                 Text {
                                     visible: clipboardRow.modelData.isImage
+                                        && root.clipboardService
+                                        && root.clipboardService.imageLabels
                                     text: "[Imagen]"
-                                    color: "#cba6f7"
+                                    color: Services.ShellConfig.accentColor
                                     font.family: "Red Hat Text"
                                     font.pixelSize: 10
                                     font.weight: Font.DemiBold
@@ -328,7 +350,7 @@ PanelWindow {
                                 Text {
                                     Layout.fillWidth: true
                                     text: clipboardRow.modelData.preview || "(sin vista previa)"
-                                    color: "#cdd6f4"
+                                    color: Services.ShellConfig.textPrimary
                                     font.family: "Red Hat Text"
                                     font.pixelSize: 11
                                     elide: Text.ElideRight
@@ -355,7 +377,7 @@ PanelWindow {
                             ? "Cargando historial…"
                             : (root.clipboardService && root.clipboardService.errorMessage
                                 ? root.clipboardService.errorMessage : "Historial vacío")
-                        color: "#6c7086"
+                        color: Services.ShellConfig.textSecondary
                         font.family: "Red Hat Text"
                         font.pixelSize: 12
                         visible: root.filteredEntries.length === 0

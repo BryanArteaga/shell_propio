@@ -5,6 +5,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Services.Pam
 import Quickshell.Wayland
+import "../services" as Services
 
 WlSessionLock {
     id: sessionLock
@@ -21,7 +22,17 @@ WlSessionLock {
 
     WlSessionLockSurface {
         id: lockSurface
-        color: "#000000"
+        color: Services.ShellConfig.bgPrimary
+
+        readonly property int wallpaperFillMode: {
+            switch (Services.ShellConfig.wallpaperFitMode) {
+            case "fit": return Image.PreserveAspectFit;
+            case "stretch": return Image.Stretch;
+            case "center": return Image.Pad;
+            case "tile": return Image.Tile;
+            default: return Image.PreserveAspectCrop;
+            }
+        }
 
         FileView {
             id: wallpaperState
@@ -129,7 +140,7 @@ WlSessionLock {
 
             Rectangle {
                 anchors.fill: parent
-                color: "#000000"
+                color: Services.ShellConfig.bgPrimary
 
                 Image {
                     id: wallpaperImage
@@ -141,7 +152,7 @@ WlSessionLock {
                         return "file://" + path.split("/")
                             .map(segment => encodeURIComponent(segment)).join("/");
                     }
-                    fillMode: Image.PreserveAspectCrop
+                    fillMode: lockSurface.wallpaperFillMode
                     asynchronous: true
                     cache: true
                     smooth: true
@@ -177,7 +188,7 @@ WlSessionLock {
                     Text {
                         Layout.fillWidth: true
                         text: Qt.formatDateTime(clock.date, "HH:mm")
-                        color: "#ffffff"
+                        color: Services.ShellConfig.textPrimary
                         font.family: "Red Hat Text"
                         font.pixelSize: 72
                         font.weight: Font.Bold
@@ -188,7 +199,7 @@ WlSessionLock {
                         Layout.fillWidth: true
                         text: Qt.formatDateTime(clock.date, Qt.locale("es_ES"),
                             "dddd, d 'de' MMMM")
-                        color: "#cdd6f4"
+                        color: Services.ShellConfig.textPrimary
                         font.family: "Red Hat Text"
                         font.pixelSize: 16
                         horizontalAlignment: Text.AlignHCenter
@@ -202,9 +213,9 @@ WlSessionLock {
                         width: 280
                         height: 48
                         radius: 24
-                        color: "#000000"
+                        color: Services.ShellConfig.bgPrimary
                         border.width: 1
-                        border.color: "#1a1b26"
+                        border.color: Services.ShellConfig.borderSubtle
                         transform: Translate { id: shakeTranslate }
 
                         RowLayout {
@@ -215,7 +226,7 @@ WlSessionLock {
 
                             Text {
                                 text: String.fromCodePoint(0xf033e)
-                                color: "#cba6f7"
+                                color: Services.ShellConfig.accentColor
                                 font.family: "Symbols Nerd Font"
                                 font.pixelSize: 17
                             }
@@ -225,9 +236,9 @@ WlSessionLock {
                                 Layout.fillWidth: true
                                 Layout.fillHeight: true
                                 verticalAlignment: TextInput.AlignVCenter
-                                color: "#cdd6f4"
-                                selectionColor: "#cba6f7"
-                                selectedTextColor: "#000000"
+                                color: Services.ShellConfig.textPrimary
+                                selectionColor: Services.ShellConfig.accentColor
+                                selectedTextColor: Services.ShellConfig.textOnPrimary
                                 font.family: "Red Hat Text"
                                 font.pixelSize: 14
                                 echoMode: TextInput.Password
@@ -245,12 +256,12 @@ WlSessionLock {
                                 Layout.preferredWidth: 32
                                 Layout.preferredHeight: 32
                                 radius: 16
-                                color: "#161722"
+                                color: Services.ShellConfig.bgHover
 
                                 Text {
                                     anchors.centerIn: parent
                                     text: String.fromCodePoint(0xf0141)
-                                    color: "#cba6f7"
+                                    color: Services.ShellConfig.accentColor
                                     font.family: "Symbols Nerd Font"
                                     font.pixelSize: 16
                                 }
@@ -280,7 +291,7 @@ WlSessionLock {
                     Text {
                         Layout.fillWidth: true
                         text: pam.active ? "Verificando…" : ""
-                        color: "#9aa0b0"
+                        color: Services.ShellConfig.textSecondary
                         font.family: "Red Hat Text"
                         font.pixelSize: 10
                         horizontalAlignment: Text.AlignHCenter

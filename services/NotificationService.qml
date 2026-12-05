@@ -16,6 +16,7 @@ Item {
     property int maxHistory: 50
     property int maxPopups: 4
     property int defaultTimeoutMs: 5000
+    property string popupPosition: "top-right"
 
     property var activePopups: []
     property var history: []

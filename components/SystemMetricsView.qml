@@ -1,14 +1,15 @@
 import QtQuick
 import QtQuick.Layouts
+import "../services" as Services
 
 Item {
     id: root
 
     property var metrics: null
     property bool active: false
-    property color textColor: "#cdd6f4"
-    property color mutedColor: "#6c7086"
-    property color accentColor: "#cba6f7"
+    property color textColor: Services.ShellConfig.textPrimary
+    property color mutedColor: Services.ShellConfig.textSecondary
+    property color accentColor: Services.ShellConfig.accentColor
     property string fontFamily: "Red Hat Text"
     property string iconFontFamily: "Symbols Nerd Font"
 
@@ -73,9 +74,9 @@ Item {
                 Layout.fillHeight: true
                 Layout.minimumWidth: 0
                 radius: 16
-                color: "#0d0e14"
+                color: Services.ShellConfig.bgCard
                 border.width: 1
-                border.color: "#1a1b26"
+                border.color: Services.ShellConfig.borderSubtle
 
                 ColumnLayout {
                     anchors.fill: parent
@@ -128,7 +129,7 @@ Item {
                         Layout.fillWidth: true
                         height: 3
                         radius: 2
-                        color: "#292b38"
+                        color: Services.ShellConfig.borderMuted
                         visible: metricCard.modelData.progress
 
                         Rectangle {

@@ -8,6 +8,8 @@ Item {
     property bool loading: false
     property bool refreshPending: false
     property string errorMessage: ""
+    property int maxEntries: 50
+    property bool imageLabels: true
 
     function parseEntries(output) {
         const rows = [];
@@ -34,7 +36,7 @@ Item {
                     .join("  ")
             });
         }
-        root.entries = rows;
+        root.entries = rows.slice(0, Math.max(1, root.maxEntries));
     }
 
     function refresh() {

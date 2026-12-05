@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
+import "../services" as Services
 
 Item {
     id: root
@@ -123,7 +124,7 @@ Item {
                     id: shadowSource
                     anchors.fill: preview
                     radius: preview.radius
-                    color: "#0d0e14"
+                    color: Services.ShellConfig.bgCard
                     visible: false
                     layer.enabled: true
                 }
@@ -145,9 +146,9 @@ Item {
                     height: root.cardHeight
                     anchors.top: parent.top
                     radius: card.isCurrent ? 16 : 12
-                    color: "#0d0e14"
+                    color: Services.ShellConfig.bgCard
                     border.width: card.isCurrent ? 2 : 1
-                    border.color: card.isCurrent ? "#cba6f7" : "#1a1b26"
+                    border.color: card.isCurrent ? Services.ShellConfig.accentColor : Services.ShellConfig.borderSubtle
                     clip: true
                     antialiasing: true
 
@@ -175,7 +176,7 @@ Item {
                         id: roundedImageMask
                         anchors.fill: wallpaperImage
                         radius: Math.max(0, preview.radius - preview.border.width)
-                        color: "#ffffff"
+                        color: Services.ShellConfig.textPrimary
                         visible: false
                         antialiasing: true
                         layer.enabled: true
@@ -224,9 +225,9 @@ Item {
         x: (parent.width - width) / 2
         y: cards.y + cards.height + 12
         radius: 12
-        color: "#000000"
+        color: Services.ShellConfig.bgPrimary
         border.width: 1
-        border.color: "#1a1b26"
+        border.color: Services.ShellConfig.borderSubtle
 
         RowLayout {
             anchors.fill: parent
@@ -241,7 +242,7 @@ Item {
                     return paths.length > 0
                         ? root.wallpaperName(paths[root.currentIndex]) : "Sin wallpapers";
                 }
-                color: "#cdd6f4"
+                color: Services.ShellConfig.textPrimary
                 font.family: "Red Hat Text"
                 font.pixelSize: 10
                 font.weight: Font.DemiBold
@@ -256,7 +257,7 @@ Item {
                         ? root.wallpaperService.paths.length : 0;
                     return count > 0 ? (root.currentIndex + 1) + " / " + count : "0 / 0";
                 }
-                color: "#6c7086"
+                color: Services.ShellConfig.textSecondary
                 font.family: "Red Hat Text"
                 font.pixelSize: 9
             }

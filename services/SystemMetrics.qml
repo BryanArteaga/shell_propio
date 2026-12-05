@@ -4,6 +4,7 @@ import Quickshell.Io
 Item {
     id: root
 
+    property int refreshInterval: 2000
     property real cpuPercent: 0
     property real memoryUsedMb: 0
     property real memoryTotalMb: 0
@@ -122,7 +123,7 @@ Item {
     }
 
     Timer {
-        interval: 2000
+        interval: Math.max(1000, Math.min(5000, root.refreshInterval))
         running: true
         repeat: true
         onTriggered: {

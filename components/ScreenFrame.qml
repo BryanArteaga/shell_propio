@@ -1,4 +1,5 @@
 import QtQuick
+import "../services" as Services
 import QtQuick.Shapes
 import Quickshell
 import Quickshell.Wayland
@@ -8,7 +9,7 @@ PanelWindow {
 
     property int borderHeight: 0
     property int cornerRadius: 16
-    property color frameColor: "#000000"
+    property color frameColor: Services.ShellConfig.bgPrimary
 
     anchors {
         top: true

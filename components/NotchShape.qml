@@ -1,13 +1,14 @@
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Shapes
+import "../services" as Services
 
 Item {
     id: root
 
     property int notchHeight: 34
     property int curveRadius: 16
-    property color fillColor: "#000000"
+    property color fillColor: Services.ShellConfig.bgPrimary
     property int contentWidth: 200
     property int horizontalPadding: 14
     property int fixedWidth: -1
