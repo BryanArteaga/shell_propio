@@ -1,0 +1,9 @@
+module services
+BluetoothService 1.0 BluetoothService.qml
+ClipboardService 1.0 ClipboardService.qml
+MediaService 1.0 MediaService.qml
+NotificationService 1.0 NotificationService.qml
+OsdService 1.0 OsdService.qml
+SystemMetrics 1.0 SystemMetrics.qml
+WallpaperService 1.0 WallpaperService.qml
+singleton ShellConfig 1.0 ShellConfig.qml
