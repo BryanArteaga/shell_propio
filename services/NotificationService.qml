@@ -34,6 +34,13 @@ Item {
         dbusCheckProc.running = true;
     }
 
+    IpcHandler {
+        target: "notifications"
+        function toggleDnd(): void {
+            root.dnd = !root.dnd;
+        }
+    }
+
     function markAllRead() {
         root.unreadCount = 0;
     }

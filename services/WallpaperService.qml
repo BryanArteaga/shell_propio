@@ -11,6 +11,7 @@ Item {
     property bool scanning: false
     property string errorMessage: ""
     property string pendingPath: ""
+    property string currentPath: ""
     property string scanOutput: ""
     property bool scannedFallback: false
     property bool stoppingForReplacement: false
@@ -66,6 +67,28 @@ Item {
         root.startApply(path);
     }
 
+    function moveWallpaper(direction) {
+        const count = root.paths.length;
+        if (count === 0) {
+            console.warn("WallpaperService: no wallpapers are available");
+            return;
+        }
+
+        const currentIndex = root.paths.indexOf(root.currentPath);
+        const nextIndex = currentIndex < 0
+            ? (direction > 0 ? 0 : count - 1)
+            : (currentIndex + direction + count) % count;
+        root.apply(root.paths[nextIndex]);
+    }
+
+    function next() {
+        root.moveWallpaper(1);
+    }
+
+    function prev() {
+        root.moveWallpaper(-1);
+    }
+
     function startApply(path) {
         root.pendingPath = path;
         if (applyProcess.running) {
@@ -118,10 +141,21 @@ Item {
         stdout: StdioCollector {
             onStreamFinished: {
                 const path = text.trim();
-                if (path.length > 0)
+                if (path.length > 0) {
+                    root.currentPath = path;
                     root.startApply(path);
+                }
             }
         }
+    }
+
+    FileView {
+        path: Quickshell.env("HOME") + "/.cache/current_wallpaper"
+        watchChanges: true
+        preload: true
+        printErrors: false
+        onLoaded: root.currentPath = text().trim()
+        onFileChanged: reload()
     }
 
     Process {

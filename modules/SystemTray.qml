@@ -10,7 +10,6 @@ Item {
 
     property var parentWindow: null
     property var bluetoothService: null
-    property bool powerMenuOpen: false
     property bool wifiMenuOpen: false
     property bool bluetoothMenuOpen: false
     property string pendingWifiSsid: ""
@@ -33,6 +32,8 @@ Item {
     readonly property Item wifiInputItem: wifiPill
     readonly property Item bluetoothInputItem: bluetoothPill
     readonly property Item powerInputItem: powerPill
+
+    signal powerMenuRequested()
 
     // --- Battery state (/sys/class/power_supply/) ---
     property string batteryName: "BAT0"
@@ -234,7 +235,6 @@ Item {
     function closePopovers() {
         root.wifiMenuOpen = false;
         root.bluetoothMenuOpen = false;
-        root.powerMenuOpen = false;
     }
 
     Connections {
@@ -978,13 +978,12 @@ Item {
             circular: true
             clickable: true
             onClicked: {
-                const opening = !root.powerMenuOpen;
                 root.closePopovers();
-                root.powerMenuOpen = opening;
+                root.powerMenuRequested();
             }
             Text {
                 text: String.fromCodePoint(0xf0425)
-                color: (root.powerMenuOpen || powerPill.hovered) ? root.lowBatteryColor : root.textColor
+                color: powerPill.hovered ? root.lowBatteryColor : root.textColor
                 font.family: root.iconFontFamily
                 font.pixelSize: 14
 
@@ -1440,133 +1439,4 @@ Item {
         }
     }
 
-    PopupWindow {
-        id: powerPopup
-        visible: root.powerMenuOpen && root.parentWindow !== null
-        color: "transparent"
-        grabFocus: true
-        onClosed: root.powerMenuOpen = false
-        mask: Region {
-            Region {
-                item: menuBg
-                radius: 14
-            }
-        }
-
-        anchor.window: root.parentWindow
-        anchor.item: powerPill
-        anchor.edges: Edges.Bottom | Edges.Right
-        anchor.gravity: Edges.Bottom | Edges.Left
-        anchor.adjustment: PopupAdjustment.Slide
-        anchor.margins.top: 8
-
-        implicitWidth: 176
-        implicitHeight: powerMenuCol.implicitHeight + 28
-
-        Item {
-            anchors.fill: parent
-            focus: true
-            Keys.onEscapePressed: root.powerMenuOpen = false
-
-            Rectangle {
-                id: menuBg
-                anchors {
-                    fill: parent
-                    leftMargin: 8
-                    rightMargin: 8
-                    topMargin: 4
-                    bottomMargin: 12
-                }
-                radius: 14
-                color: root.surfaceColor
-                border.width: 1
-                border.color: "#1effffff"
-                visible: false
-                layer.enabled: true
-            }
-
-            MultiEffect {
-                anchors.fill: menuBg
-                source: menuBg
-                autoPaddingEnabled: true
-                shadowEnabled: true
-                shadowColor: "#99000000"
-                shadowBlur: 0.5
-                shadowVerticalOffset: 4
-                shadowHorizontalOffset: 0
-            }
-
-            Column {
-                id: powerMenuCol
-                anchors {
-                    top: menuBg.top
-                    left: menuBg.left
-                    right: menuBg.right
-                    margins: 6
-                }
-                spacing: 2
-
-                Repeater {
-                    model: [
-                        { label: "Apagar", icon: 0xf0425, accent: "#f38ba8", cmd: ["loginctl", "poweroff"] },
-                        { label: "Reiniciar", icon: 0xf0709, accent: "#fab387", cmd: ["loginctl", "reboot"] },
-                        { label: "Suspender", icon: 0xf04b2, accent: "#cba6f7", cmd: ["loginctl", "suspend"] },
-                        { label: "Cerrar sesión", icon: 0xf0343, accent: "#89b4fa", cmd: ["niri", "msg", "action", "quit", "--skip-confirmation"] }
-                    ]
-
-                    delegate: Rectangle {
-                        id: menuItem
-                        required property var modelData
-                        width: powerMenuCol.width
-                        height: 30
-                        radius: 9
-                        color: itemMouse.containsMouse ? "#18ffffff" : "transparent"
-
-                        Behavior on color { ColorAnimation { duration: 100 } }
-
-                        Row {
-                            anchors {
-                                verticalCenter: parent.verticalCenter
-                                left: parent.left
-                                leftMargin: 10
-                            }
-                            spacing: 9
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: String.fromCodePoint(menuItem.modelData.icon)
-                                color: itemMouse.containsMouse ? menuItem.modelData.accent : root.textColor
-                                font.family: root.iconFontFamily
-                                font.pixelSize: 14
-
-                                Behavior on color { ColorAnimation { duration: 100 } }
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: menuItem.modelData.label
-                                color: root.textColor
-                                font.family: root.fontFamily
-                                font.pixelSize: 12
-                                font.weight: Font.Medium
-                            }
-                        }
-
-                        MouseArea {
-                            id: itemMouse
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: {
-                                root.powerMenuOpen = false;
-                                Quickshell.execDetached(menuItem.modelData.cmd);
-                            }
-                        }
-
-
-                    }
-                }
-            }
-        }
-    }
 }

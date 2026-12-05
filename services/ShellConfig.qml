@@ -11,9 +11,12 @@ Item {
     visible: false
 
     property string wallpaperStyle: "hancore"
+    property string widgetsStyle: "off"
     property bool userChangedStyle: false
+    property bool userChangedWidgetsStyle: false
     property bool loaded: false
     property string pendingStyle: ""
+    property string pendingWidgetsStyle: ""
     property var settings: ({})
 
     function setWallpaperStyle(style) {
@@ -31,8 +34,29 @@ Item {
         root.persistStyle(style);
     }
 
+    function setWidgetsStyle(style) {
+        if (style !== "depth" && style !== "nothing" && style !== "off") {
+            console.warn("ShellConfig: unsupported widgets style:", style);
+            return;
+        }
+
+        root.userChangedWidgetsStyle = true;
+        root.widgetsStyle = style;
+        if (!root.loaded) {
+            root.pendingWidgetsStyle = style;
+            return;
+        }
+        root.persistValue("widgetsStyle", style);
+    }
+
     function persistStyle(style) {
-        root.settings = Object.assign({}, root.settings, { wallpaperStyle: style });
+        root.persistValue("wallpaperStyle", style);
+    }
+
+    function persistValue(key, value) {
+        const updatedSettings = Object.assign({}, root.settings);
+        updatedSettings[key] = value;
+        root.settings = updatedSettings;
         configWriter.exec([
             "sh", "-c",
             "mkdir -p \"$HOME/.config/quickshell\" && printf '%s\\n' \"$1\" > \"$HOME/.config/quickshell/shell_config.json\"",
@@ -59,6 +83,18 @@ Item {
                             && loadedSettings.wallpaperStyle !== "fan") {
                         console.warn("ShellConfig: invalid wallpaperStyle in shell_config.json");
                     }
+
+                    if (!root.userChangedWidgetsStyle
+                            && (loadedSettings.widgetsStyle === "depth"
+                                || loadedSettings.widgetsStyle === "nothing"
+                                || loadedSettings.widgetsStyle === "off")) {
+                        root.widgetsStyle = loadedSettings.widgetsStyle;
+                    } else if (loadedSettings.widgetsStyle !== undefined
+                            && loadedSettings.widgetsStyle !== "depth"
+                            && loadedSettings.widgetsStyle !== "nothing"
+                            && loadedSettings.widgetsStyle !== "off") {
+                        console.warn("ShellConfig: invalid widgetsStyle in shell_config.json");
+                    }
                 } else {
                     console.warn("ShellConfig: shell_config.json must contain a JSON object");
                 }
@@ -72,6 +108,11 @@ Item {
             const style = root.pendingStyle;
             root.pendingStyle = "";
             root.persistStyle(style);
+        }
+        if (root.pendingWidgetsStyle.length > 0) {
+            const style = root.pendingWidgetsStyle;
+            root.pendingWidgetsStyle = "";
+            root.persistValue("widgetsStyle", style);
         }
     }
 

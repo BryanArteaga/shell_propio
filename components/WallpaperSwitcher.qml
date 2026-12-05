@@ -92,6 +92,14 @@ PanelWindow {
             else
                 console.warn("WallpaperSwitcher: ShellConfig is unavailable");
         }
+        function next(): void {
+            if (root.wallpaperService)
+                root.wallpaperService.next();
+        }
+        function prev(): void {
+            if (root.wallpaperService)
+                root.wallpaperService.prev();
+        }
     }
 
     Rectangle {

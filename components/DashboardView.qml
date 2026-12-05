@@ -15,6 +15,23 @@ Item {
     property string iconFontFamily: "Symbols Nerd Font"
 
     readonly property var player: mediaService ? mediaService.activePlayer : null
+    readonly property string artworkUrl: root.player && root.mediaService
+        ? root.mediaService.artworkUrl(root.player) : ""
+
+    function requestArtwork() {
+        if (root.active && root.mediaService)
+            root.mediaService.requestArtwork(root.player);
+    }
+
+    onActiveChanged: root.requestArtwork()
+    onPlayerChanged: root.requestArtwork()
+
+    Connections {
+        target: root.player
+        function onTrackArtUrlChanged() {
+            root.requestArtwork();
+        }
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -114,7 +131,7 @@ Item {
 
                         Text {
                             anchors.centerIn: parent
-                            visible: !root.player || root.player.trackArtUrl === ""
+                            visible: root.artworkUrl === ""
                             text: String.fromCodePoint(0xf0388)
                             color: root.accentColor
                             font.family: root.iconFontFamily
@@ -125,11 +142,11 @@ Item {
                             anchors.fill: parent
                             radius: 10
                             color: "transparent"
-                            visible: root.player !== null && root.player.trackArtUrl !== ""
+                            visible: root.artworkUrl !== ""
 
                             Image {
                                 anchors.fill: parent
-                                source: root.player ? root.player.trackArtUrl : ""
+                                source: root.artworkUrl
                                 fillMode: Image.PreserveAspectCrop
                                 asynchronous: true
                             }

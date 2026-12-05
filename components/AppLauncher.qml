@@ -21,14 +21,46 @@ PanelWindow {
     readonly property bool commandMode: /^\s*>/.test(root.queryText)
     readonly property string commandQuery: root.commandMode
         ? root.queryText.replace(/^\s*>/, "").trim().toLowerCase() : ""
-    readonly property var commands: root.commandPage === 0
-        ? [{
-            label: "Estilo Switcher",
-            description: "Presiona Enter para elegir un diseño",
-            openStyles: true,
-            icon: 0xf03e8
-        }]
-        : [
+    readonly property var commands: {
+        if (root.commandPage === 0) {
+            return [
+                {
+                    label: "Estilo Switcher",
+                    description: "Presiona Enter para elegir un diseño",
+                    openPage: 1,
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Estilo Widgets",
+                    description: "Elegir widgets del escritorio",
+                    openPage: 2,
+                    icon: 0xf03e8
+                }
+            ];
+        }
+        if (root.commandPage === 2) {
+            return [
+                {
+                    label: "Estilo Widgets: Depth Clock",
+                    description: "Reloj con profundidad sobre el wallpaper",
+                    style: "depth",
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Estilo Widgets: Nothing OS",
+                    description: "Widgets de puntos para reloj, sistema y música",
+                    style: "nothing",
+                    icon: 0xf03e8
+                },
+                {
+                    label: "Estilo Widgets: Desactivados",
+                    description: "Ocultar los widgets del escritorio",
+                    style: "off",
+                    icon: 0xf03e8
+                }
+            ];
+        }
+        return [
             {
                 label: "Estilo Switcher: Tarjetas inclinadas",
                 description: "Usar el diseño de tarjetas inclinadas",
@@ -47,7 +79,8 @@ PanelWindow {
                 style: "fan",
                 icon: 0xf03e8
             }
-        ]
+        ];
+    }
     readonly property var filteredCommands: root.commands.filter(command =>
         root.commandQuery.length === 0
         || (command.label + " " + command.description).toLowerCase().includes(root.commandQuery))
@@ -76,15 +109,18 @@ PanelWindow {
             const command = root.filteredCommands[root.selectedIndex];
             if (!command)
                 return;
-            if (command.openStyles) {
-                root.commandPage = 1;
+            if (command.openPage !== undefined) {
+                root.commandPage = command.openPage;
                 root.selectedIndex = 0;
                 return;
             }
-            if (root.shellConfig)
-                root.shellConfig.setWallpaperStyle(command.style);
-            else
+            if (!root.shellConfig) {
                 console.warn("AppLauncher: ShellConfig is unavailable");
+            } else if (root.commandPage === 2) {
+                root.shellConfig.setWidgetsStyle(command.style);
+            } else {
+                root.shellConfig.setWallpaperStyle(command.style);
+            }
             root.closeRequested();
             return;
         }

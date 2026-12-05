@@ -25,6 +25,8 @@ Item {
             return selectedPlayer;
         return mediaService ? mediaService.activePlayer : null;
     }
+    readonly property string artworkUrl: root.mediaService && root.player
+        ? root.mediaService.artworkUrl(root.player) : ""
     readonly property bool playing: root.player
         && root.player.playbackState === MprisPlaybackState.Playing
 
@@ -70,13 +72,26 @@ Item {
         running: root.active && root.playing
     }
 
-    onPlayerChanged: displayedPosition = player ? player.position : 0
+    onPlayerChanged: {
+        displayedPosition = player ? player.position : 0;
+        if (root.active && root.mediaService)
+            root.mediaService.requestArtwork(root.player);
+    }
+
+    onActiveChanged: {
+        if (root.active && root.mediaService)
+            root.mediaService.requestArtwork(root.player);
+    }
 
     Connections {
         target: root.player
         function onPositionChanged() {
             if (root.player)
                 root.displayedPosition = root.player.position;
+        }
+        function onTrackArtUrlChanged() {
+            if (root.active && root.mediaService)
+                root.mediaService.requestArtwork(root.player);
         }
     }
 
@@ -138,7 +153,7 @@ Item {
                 visible: false
                 asynchronous: true
                 fillMode: Image.PreserveAspectCrop
-                source: root.player ? root.player.trackArtUrl : ""
+                source: root.artworkUrl
                 layer.enabled: true
                 layer.smooth: true
             }
@@ -165,14 +180,13 @@ Item {
                 maskThresholdMin: 0.5
                 maskSpreadAtMin: 1
                 maskSpreadAtMax: 1
-                visible: root.player !== null && root.player.trackArtUrl !== ""
+                visible: root.artworkUrl !== ""
                     && artworkImage.status === Image.Ready
             }
 
             Text {
                 anchors.centerIn: parent
-                visible: !root.player || root.player.trackArtUrl === ""
-                    || artworkImage.status !== Image.Ready
+                visible: root.artworkUrl === "" || artworkImage.status !== Image.Ready
                 text: String.fromCodePoint(0xf0388)
                 color: root.accentColor
                 font.family: root.iconFontFamily

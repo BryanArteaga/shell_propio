@@ -13,6 +13,7 @@ ShellRoot {
 
     property string activeOverlay: ""
     readonly property var shellConfig: Services.ShellConfig
+    readonly property var depthServiceRef: desktopDepthService
 
     function toggleOverlay(name) {
         root.activeOverlay = root.activeOverlay === name ? "" : name;
@@ -46,6 +47,18 @@ ShellRoot {
         id: wallpaperService
     }
 
+    Services.DepthService {
+        id: desktopDepthService
+        enabled: root.shellConfig.widgetsStyle === "depth"
+    }
+
+    IpcHandler {
+        target: "widgets"
+        function setStyle(style: string): void {
+            root.shellConfig.setWidgetsStyle(style);
+        }
+    }
+
     AppLauncher {
         shellConfig: root.shellConfig
         active: root.activeOverlay === "apps"
@@ -69,12 +82,58 @@ ShellRoot {
     }
 
     IpcHandler {
+        target: "lockscreen"
+        function lock(): void {
+            root.activeOverlay = "lockscreen";
+            lockScreen.locked = true;
+        }
+    }
+
+    PowerMenu {
+        active: root.activeOverlay === "power"
+        onToggleRequested: root.toggleOverlay("power")
+        onCloseRequested: root.activeOverlay = ""
+        onLockRequested: {
+            root.activeOverlay = "lockscreen";
+            lockScreen.locked = true;
+        }
+    }
+
+    LockScreen {
+        id: lockScreen
+    }
+
+    Connections {
+        target: lockScreen
+        function onLockStateChanged() {
+            if (!lockScreen.locked)
+                root.activeOverlay = "";
+        }
+    }
+
+    IpcHandler {
         target: "screenshot"
         function region(): void {
             Quickshell.execDetached(["niri", "msg", "action", "screenshot"]);
         }
         function fullscreen(): void {
             Quickshell.execDetached(["niri", "msg", "action", "screenshot-screen"]);
+        }
+    }
+
+    Variants {
+        model: Quickshell.screens
+
+        delegate: Scope {
+            required property ShellScreen modelData
+
+            DesktopWidgets {
+                screen: modelData
+                shellConfig: root.shellConfig
+                depthService: root.depthServiceRef
+                mediaService: mprisService
+                systemMetrics: systemMetrics
+            }
         }
     }
 
@@ -402,6 +461,7 @@ ShellRoot {
                         id: systemTrayModule
                         parentWindow: barWindow
                         bluetoothService: bluetoothService
+                        onPowerMenuRequested: root.toggleOverlay("power")
                     }
                 }
 
