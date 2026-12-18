@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Services.SystemTray as Sni
 import Quickshell.Wayland
 import "../services" as Services
 
@@ -15,6 +16,9 @@ PanelWindow {
     property var notificationService: null
     property var clipboardService: null
     property var osdService: null
+    readonly property var trayEntries: (Sni.SystemTray.items.values || [])
+        .filter(item => !(String(item.id || "") + " "
+            + String(item.title || "")).toLowerCase().includes("ibus"))
     property bool active: false
     property bool windowVisible: false
     property string queryText: ""
@@ -51,6 +55,7 @@ PanelWindow {
         { category: "Apariencia y Colores", key: "shutdownAnimationEnabled", label: "Animación de cierre", description: "Antes de cerrar sesión o apagar", type: "toggle" },
 
         { category: "Barra Superior y Notch", key: "barBehavior", label: "Comportamiento de la barra", description: "Smart por espacio de trabajo: se oculta con ventanas, se revela desde el borde y permanece visible en Overview", type: "choice", options: [{ value: "show", label: "Mostrar barra" }, { value: "hidden", label: "Ocultar barra" }, { value: "smart", label: "Smart" }] },
+        { category: "Barra Superior y Notch", key: "systemTrayCard", label: "Bandeja y Apps en Segundo Plano", description: "Aplicaciones que solicitaron permanecer en la bandeja del sistema", type: "trayCard" },
         { category: "Barra Superior y Notch", key: "reserveBarSpace", label: "Dejar espacio para la barra", description: "En Smart mantiene el hueco aun cuando la barra se oculta; apagado permite ocuparlo", type: "toggle" },
         { category: "Barra Superior y Notch", key: "barPosition", label: "Posición de la barra", description: "Borde superior o inferior", type: "choice", options: [{ value: "top", label: "Arriba" }, { value: "bottom", label: "Abajo" }] },
         { category: "Barra Superior y Notch", key: "barHeight", label: "Altura de barra", description: "Altura visible en píxeles", type: "range", min: 32, max: 44, step: 1, unit: "px" },
@@ -91,6 +96,7 @@ PanelWindow {
         { category: "Widgets de Escritorio", key: "depthClockFontSize", label: "Tamaño del reloj", description: "Tamaño de fuente en píxeles", type: "range", min: 64, max: 200, step: 4, unit: "px" },
         { category: "Widgets de Escritorio", key: "actionClearMasks", label: "Limpiar caché de máscaras", description: "Eliminar recortes Depth guardados", type: "action" },
         { category: "Widgets de Escritorio", key: "nothingClockEnabled", label: "Reloj Dot-Matrix", description: "Mostrar reloj y fecha", type: "toggle" },
+        { category: "Widgets de Escritorio", key: "nothingClockShowBackground", label: "Fondo del reloj Dot-Matrix", description: "Desactivado por defecto para un reloj flotante", type: "toggle" },
         { category: "Widgets de Escritorio", key: "nothingMetricsEnabled", label: "Matriz LED de sistema", description: "Mostrar CPU, RAM y batería", type: "toggle" },
         { category: "Widgets de Escritorio", key: "nothingMediaEnabled", label: "Cápsula multimedia", description: "Mostrar canción y progreso", type: "toggle" },
         { category: "Widgets de Escritorio", key: "widgetMargin", label: "Margen de widgets", description: "Separación del borde", type: "range", min: 16, max: 96, step: 4, unit: "px" },
@@ -184,9 +190,79 @@ PanelWindow {
         root.actionRequested(action);
     }
 
+    function sectionFor(definition) {
+        const key = definition.key;
+        switch (definition.category) {
+        case "Apariencia y Colores":
+            return ["themePolarity", "colorSchemeMode", "surfaceTintIntensity",
+                "syncNiriTheme", "customAccent"].includes(key)
+                ? "Paleta y polaridad" : "Superficies y movimiento";
+        case "Barra Superior y Notch":
+            if (definition.type === "trayCard")
+                return "Apps en segundo plano";
+            if (["barBehavior", "reserveBarSpace", "barPosition", "barHeight",
+                    "barMargin"].includes(key))
+                return "Comportamiento y espacio";
+            if (key.startsWith("notch"))
+                return "Notch y multimedia";
+            return "Módulos de barra";
+        case "Wallpapers y Transiciones":
+            return ["wallpaperDirectory", "actionRescanWallpapers"].includes(key)
+                ? "Biblioteca de wallpapers" : "Presentación y transiciones";
+        case "Widgets de Escritorio":
+            if (["widgetsStyle", "widgetEditor", "widgetMargin"].includes(key))
+                return "Disposición del escritorio";
+            if (key.startsWith("depth"))
+                return "Depth Clock";
+            if (key === "weatherLocation")
+                return "Clima";
+            return "Widgets Nothing OS";
+        case "Launchers y Portapapeles":
+            return key.startsWith("launcher") ? "AppLauncher" : "Portapapeles";
+        case "Notificaciones y OSD":
+            return key.startsWith("notification") || key === "notificationsDnd"
+                || key === "actionClearNotifications"
+                ? "Notificaciones" : "OSD de volumen y brillo";
+        case "Sistema, Energía y Atajos":
+            if (key.startsWith("hardware"))
+                return "Controles de hardware";
+            if (key === "lockTimeout" || key === "monitorOffTimeout"
+                    || key === "actionTestLock")
+                return "Energía y bloqueo";
+            return "Métricas y atajos";
+        default:
+            return definition.category;
+        }
+    }
+
+    function sectionIcon(section) {
+        const icons = {
+            "Paleta y polaridad": 0xf53f,
+            "Superficies y movimiento": 0xf013,
+            "Comportamiento y espacio": 0xf1de,
+            "Apps en segundo plano": 0xf00a,
+            "Notch y multimedia": 0xf001,
+            "Módulos de barra": 0xf085,
+            "Biblioteca de wallpapers": 0xf03e,
+            "Presentación y transiciones": 0xf04b,
+            "Disposición del escritorio": 0xf00a,
+            "Depth Clock": 0xf017,
+            "Widgets Nothing OS": 0xf247,
+            "Clima": 0xf0c2,
+            "AppLauncher": 0xf002,
+            "Portapapeles": 0xf0ea,
+            "Notificaciones": 0xf0f3,
+            "OSD de volumen y brillo": 0xf028,
+            "Controles de hardware": 0xf2db,
+            "Energía y bloqueo": 0xf011,
+            "Métricas y atajos": 0xf0ad
+        };
+        return String.fromCodePoint(icons[section] || 0xf013);
+    }
+
     readonly property var visibleDefinitions: {
         const query = root.queryText.trim().toLowerCase();
-        return root.definitions.filter(definition => {
+        const filtered = root.definitions.filter(definition => {
             if (query.length === 0)
                 return definition.category === root.selectedCategory
                     && definition.key !== "themePolarity"
@@ -194,6 +270,23 @@ PanelWindow {
             return (definition.label + " " + definition.description + " "
                 + definition.category).toLowerCase().includes(query);
         });
+        const result = [];
+        let previousSection = "";
+        for (const definition of filtered) {
+            const section = root.sectionFor(definition);
+            if (section !== previousSection) {
+                result.push({
+                    key: "section:" + definition.category + ":" + section,
+                    type: "sectionHeader",
+                    label: section,
+                    description: "",
+                    icon: root.sectionIcon(section)
+                });
+                previousSection = section;
+            }
+            result.push(definition);
+        }
+        return result;
     }
 
     anchors {
@@ -216,6 +309,7 @@ PanelWindow {
             closeTimer.stop();
             root.windowVisible = true;
             root.queryText = "";
+            searchInput.text = "";
             Qt.callLater(() => searchInput.forceActiveFocus());
         } else if (root.windowVisible) {
             searchInput.focus = false;
@@ -649,13 +743,169 @@ PanelWindow {
                             id: settingRow
                             required property var modelData
                             width: settingsList.width
-                            height: modelData.type === "info" ? 76 : 68
+                            height: modelData.type === "sectionHeader" ? 34
+                                : (modelData.type === "trayCard" ? 112
+                                    : (modelData.type === "info" ? 76 : 68))
                             radius: 14
-                            color: Services.ShellConfig.bgCard
-                            border.width: 1
+                            color: modelData.type === "sectionHeader"
+                                ? "transparent" : Services.ShellConfig.bgCard
+                            border.width: modelData.type === "sectionHeader" ? 0 : 1
                             border.color: Services.ShellConfig.borderSubtle
 
+                            Row {
+                                visible: settingRow.modelData.type === "sectionHeader"
+                                anchors.fill: parent
+                                anchors.leftMargin: 8
+                                spacing: 9
+
+                                Rectangle {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width: 24
+                                    height: 24
+                                    radius: 8
+                                    color: Services.ShellConfig.accentWithAlpha(0.13)
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: String(settingRow.modelData.icon || "")
+                                        color: Services.ShellConfig.accentColor
+                                        font.family: "Symbols Nerd Font"
+                                        font.pixelSize: 13
+                                    }
+                                }
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: settingRow.modelData.label
+                                    color: Services.ShellConfig.textPrimary
+                                    font.family: "Red Hat Text"
+                                    font.pixelSize: 11
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+
+                            ColumnLayout {
+                                visible: settingRow.modelData.type === "trayCard"
+                                anchors.fill: parent
+                                anchors.margins: 12
+                                spacing: 5
+
+                                RowLayout {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 24
+                                    spacing: 8
+
+                                    Text {
+                                        text: String.fromCodePoint(0xf00a)
+                                        color: Services.ShellConfig.accentColor
+                                        font.family: "Symbols Nerd Font"
+                                        font.pixelSize: 14
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: settingRow.modelData.label
+                                        color: Services.ShellConfig.textPrimary
+                                        font.family: "Red Hat Text"
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    Text {
+                                        text: root.trayEntries.length + " activas"
+                                        color: Services.ShellConfig.accentColor
+                                        font.family: "Red Hat Mono"
+                                        font.pixelSize: 9
+                                    }
+                                }
+
+                                Text {
+                                    Layout.fillWidth: true
+                                    text: root.trayEntries.length > 0
+                                        ? "Apps que eligieron mantenerse en la bandeja."
+                                        : "No hay aplicaciones registradas en la bandeja."
+                                    color: Services.ShellConfig.textSecondary
+                                    font.family: "Red Hat Text"
+                                    font.pixelSize: 9
+                                }
+
+                                Flow {
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 28
+                                    spacing: 5
+                                    visible: root.trayEntries.length > 0
+
+                                    Repeater {
+                                        model: root.trayEntries.slice(0, 4)
+                                        delegate: Rectangle {
+                                            id: trayAppChip
+                                            required property var modelData
+                                            property string appName: String(
+                                                modelData.title || modelData.tooltipTitle
+                                                    || modelData.id || "Aplicación")
+                                            width: Math.min(150,
+                                                trayChipLabel.implicitWidth + 32)
+                                            height: 25
+                                            radius: 9
+                                            color: Services.ShellConfig.bgPrimary
+                                            border.width: 1
+                                            border.color: Services.ShellConfig.borderSubtle
+
+                                            Image {
+                                                id: trayChipIcon
+                                                anchors.left: parent.left
+                                                anchors.leftMargin: 6
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                width: 14
+                                                height: 14
+                                                source: trayAppChip.modelData.icon
+                                                sourceSize: Qt.size(
+                                                    Math.ceil(width * Screen.devicePixelRatio * 2),
+                                                    Math.ceil(height * Screen.devicePixelRatio * 2))
+                                                fillMode: Image.PreserveAspectFit
+                                                smooth: true
+                                                mipmap: true
+                                                asynchronous: true
+                                                visible: status === Image.Ready
+                                            }
+
+                                            Text {
+                                                id: trayChipLabel
+                                                anchors.left: parent.left
+                                                anchors.leftMargin: trayChipIcon.visible
+                                                    ? 24 : 8
+                                                anchors.right: parent.right
+                                                anchors.rightMargin: 6
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                text: trayAppChip.appName
+                                                color: Services.ShellConfig.textPrimary
+                                                font.family: "Red Hat Text"
+                                                font.pixelSize: 8
+                                                elide: Text.ElideRight
+                                            }
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: root.trayEntries.length > 4
+                                        width: 56
+                                        height: 25
+                                        radius: 9
+                                        color: Services.ShellConfig.accentWithAlpha(0.13)
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "+" + (root.trayEntries.length - 4)
+                                            color: Services.ShellConfig.accentColor
+                                            font.family: "Red Hat Mono"
+                                            font.pixelSize: 8
+                                        }
+                                    }
+                                }
+                            }
+
                             Column {
+                                visible: settingRow.modelData.type !== "sectionHeader"
+                                    && settingRow.modelData.type !== "trayCard"
                                 anchors {
                                     left: parent.left
                                     right: parent.right
@@ -689,6 +939,8 @@ PanelWindow {
 
                             Item {
                                 id: settingControl
+                                visible: settingRow.modelData.type !== "sectionHeader"
+                                    && settingRow.modelData.type !== "trayCard"
                                 width: 238
                                 height: parent.height - 12
                                 anchors {

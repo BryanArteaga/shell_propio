@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import QtQuick.Shapes
 import "../services" as Services
 
@@ -12,6 +11,7 @@ Item {
     property int contentWidth: 200
     property int horizontalPadding: 14
     property int fixedWidth: -1
+    property bool inverted: false
 
     readonly property real minWidth: curveRadius * 4 + 24
 
@@ -21,17 +21,52 @@ Item {
     width: implicitWidth
     height: notchHeight
 
+    readonly property real r: root.curveRadius
+    readonly property real h: Math.max(r * 2, root.notchHeight)
+    readonly property real w: Math.max(width, r * 4)
+
+    Shape {
+        id: shadowShape
+        anchors.fill: parent
+        asynchronous: false
+        preferredRendererType: Shape.CurveRenderer
+        transform: [
+            Translate { y: root.inverted ? -2 : 2 },
+            Scale {
+                origin.x: shadowShape.width / 2
+                origin.y: shadowShape.height / 2
+                yScale: root.inverted ? -1 : 1
+            }
+        ]
+
+        ShapePath {
+            strokeWidth: 4
+            strokeColor: "#14000000"
+            fillColor: "#24000000"
+
+            startX: 0
+            startY: 0
+            PathArc { x: root.r; y: root.r; radiusX: root.r; radiusY: root.r; direction: PathArc.Clockwise }
+            PathLine { x: root.r; y: root.h - root.r }
+            PathArc { x: root.r * 2; y: root.h; radiusX: root.r; radiusY: root.r; direction: PathArc.Counterclockwise }
+            PathLine { x: root.w - root.r * 2; y: root.h }
+            PathArc { x: root.w - root.r; y: root.h - root.r; radiusX: root.r; radiusY: root.r; direction: PathArc.Counterclockwise }
+            PathLine { x: root.w - root.r; y: root.r }
+            PathArc { x: root.w; y: 0; radiusX: root.r; radiusY: root.r; direction: PathArc.Clockwise }
+            PathLine { x: 0; y: 0 }
+        }
+    }
+
     Shape {
         id: notchShape
         anchors.fill: parent
-        visible: false
-        asynchronous: true
-        layer.enabled: true
+        asynchronous: false
         preferredRendererType: Shape.CurveRenderer
-
-        readonly property real r: root.curveRadius
-        readonly property real h: root.notchHeight
-        readonly property real w: Math.max(width, r * 4)
+        transform: Scale {
+            origin.x: notchShape.width / 2
+            origin.y: notchShape.height / 2
+            yScale: root.inverted ? -1 : 1
+        }
 
         ShapePath {
             strokeWidth: -1
@@ -41,57 +76,50 @@ Item {
             startX: 0
             startY: 0
 
-            // Top-left concave curve joining y:0 top frame
             PathArc {
-                x: notchShape.r
-                y: notchShape.r
-                radiusX: notchShape.r
-                radiusY: notchShape.r
+                x: root.r
+                y: root.r
+                radiusX: root.r
+                radiusY: root.r
                 direction: PathArc.Clockwise
             }
 
-            // Short vertical transition when height > 2 * radius
             PathLine {
-                x: notchShape.r
-                y: notchShape.h - notchShape.r
+                x: root.r
+                y: root.h - root.r
             }
 
-            // Bottom-left convex curve
             PathArc {
-                x: notchShape.r * 2
-                y: notchShape.h
-                radiusX: notchShape.r
-                radiusY: notchShape.r
+                x: root.r * 2
+                y: root.h
+                radiusX: root.r
+                radiusY: root.r
                 direction: PathArc.Counterclockwise
             }
 
-            // Bottom flat edge
             PathLine {
-                x: notchShape.w - notchShape.r * 2
-                y: notchShape.h
+                x: root.w - root.r * 2
+                y: root.h
             }
 
-            // Bottom-right convex curve
             PathArc {
-                x: notchShape.w - notchShape.r
-                y: notchShape.h - notchShape.r
-                radiusX: notchShape.r
-                radiusY: notchShape.r
+                x: root.w - root.r
+                y: root.h - root.r
+                radiusX: root.r
+                radiusY: root.r
                 direction: PathArc.Counterclockwise
             }
 
-            // Short vertical transition
             PathLine {
-                x: notchShape.w - notchShape.r
-                y: notchShape.r
+                x: root.w - root.r
+                y: root.r
             }
 
-            // Top-right concave curve joining y:0 top frame
             PathArc {
-                x: notchShape.w
+                x: root.w
                 y: 0
-                radiusX: notchShape.r
-                radiusY: notchShape.r
+                radiusX: root.r
+                radiusY: root.r
                 direction: PathArc.Clockwise
             }
 
@@ -100,16 +128,5 @@ Item {
                 y: 0
             }
         }
-    }
-
-    MultiEffect {
-        anchors.fill: notchShape
-        source: notchShape
-        autoPaddingEnabled: true
-        shadowEnabled: true
-        shadowColor: "#80000000"
-        shadowBlur: 0.45
-        shadowVerticalOffset: 3
-        shadowHorizontalOffset: 0
     }
 }

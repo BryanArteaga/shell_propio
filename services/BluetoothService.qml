@@ -24,7 +24,8 @@ Item {
     }
 
     function refresh() {
-        stateQuery.running = true;
+        if (!stateQuery.running)
+            stateQuery.running = true;
     }
 
     function toggle() {
@@ -66,8 +67,10 @@ Item {
                 const match = text.match(/Powered:\s+(yes|no)/i);
                 root.powered = match !== null && match[1].toLowerCase() === "yes";
                 if (root.powered) {
-                    devicesQuery.running = true;
-                    connectedQuery.running = true;
+                    if (!devicesQuery.running)
+                        devicesQuery.running = true;
+                    if (!connectedQuery.running)
+                        connectedQuery.running = true;
                 } else {
                     root.connectedDevices = [];
                 }
@@ -121,7 +124,7 @@ Item {
     }
 
     Timer {
-        interval: 3000
+        interval: 8000
         repeat: true
         running: true
         onTriggered: root.refresh()

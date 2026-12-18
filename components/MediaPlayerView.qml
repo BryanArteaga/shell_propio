@@ -154,6 +154,7 @@ Item {
                 height: 120
                 visible: false
                 asynchronous: true
+                sourceSize: Qt.size(240, 240)
                 fillMode: Image.PreserveAspectCrop
                 source: root.artworkUrl
                 layer.enabled: true

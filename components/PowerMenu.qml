@@ -69,6 +69,16 @@ PanelWindow {
     WlrLayershell.keyboardFocus: root.active
         ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
+    onActiveChanged: {
+        if (root.active) {
+            root.selectedIndex = 0;
+            menuContent.focus = true;
+            Qt.callLater(() => menuContent.forceActiveFocus());
+        } else {
+            menuContent.focus = false;
+        }
+    }
+
     IpcHandler {
         target: "powermenu"
         function toggle(): void {

@@ -16,6 +16,7 @@ Item {
     property var mediaService: null
     property bool clockVisible: true
     property bool compactMediaVisible: true
+    property int marqueeContainerWidth: 125
 
     signal dashboardRequested()
     signal mediaRequested()
@@ -23,9 +24,9 @@ Item {
     readonly property var activePlayer: mediaService ? mediaService.activePlayer : null
 
     readonly property bool isPlaying: activePlayer !== null
-        && activePlayer.isPlaying
+        && activePlayer.playbackState === MprisPlaybackState.Playing
 
-    readonly property bool showMedia: activePlayer !== null
+    readonly property bool showMedia: root.isPlaying
 
     readonly property string trackDisplay: {
         if (!activePlayer)
@@ -34,6 +35,22 @@ Item {
         if (title.length > 0)
             return title;
         return activePlayer.identity ? activePlayer.identity : "Reproduciendo";
+    }
+
+    function spanishDate(date) {
+        const weekdays = [
+            "domingo", "lunes", "martes", "miércoles",
+            "jueves", "viernes", "sábado"
+        ];
+        const months = [
+            "ene", "feb", "mar", "abr", "may", "jun",
+            "jul", "ago", "sep", "oct", "nov", "dic"
+        ];
+        const weekday = weekdays[date.getDay()];
+        const month = months[date.getMonth()];
+        return weekday.charAt(0).toUpperCase() + weekday.slice(1)
+            + ", " + date.getDate() + " "
+            + month.charAt(0).toUpperCase() + month.slice(1);
     }
 
     implicitWidth: contentRow.implicitWidth
@@ -79,7 +96,7 @@ Item {
 
                 Text {
                     visible: root.clockVisible
-                    text: Qt.formatDateTime(clock.date, "ddd, d MMM").replace(/\./g, "")
+                    text: root.spanishDate(clock.date)
                     color: root.mutedColor
                     font.family: root.fontFamily
                     font.pixelSize: 12
@@ -106,12 +123,13 @@ Item {
         Item {
             id: mediaButton
             visible: root.showMedia && root.compactMediaVisible
-            Layout.preferredWidth: mediaRow.implicitWidth
+            Layout.preferredWidth: root.marqueeContainerWidth + 18
             Layout.preferredHeight: 24
+            clip: true
 
             Row {
                 id: mediaRow
-                anchors.centerIn: parent
+                anchors.fill: parent
                 spacing: 5
 
                 Text {
@@ -122,16 +140,85 @@ Item {
                     font.pixelSize: 13
                 }
 
-                Text {
+                Item {
+                    id: titleViewport
+                    width: root.marqueeContainerWidth
+                    height: parent.height
                     anchors.verticalCenter: parent.verticalCenter
-                    text: root.trackDisplay
-                    color: root.textColor
-                    font.family: root.fontFamily
-                    font.pixelSize: 12
-                    font.weight: Font.Medium
-                    elide: Text.ElideRight
-                    maximumLineCount: 1
-                    width: Math.min(implicitWidth, 165)
+                    clip: true
+
+                    TextMetrics {
+                        id: titleMetrics
+                        font: titleMeasureText.font
+                        text: root.trackDisplay
+                    }
+
+                    TextMetrics {
+                        id: separatorMetrics
+                        font: titleMeasureText.font
+                        text: "   •   "
+                    }
+
+                    Text {
+                        id: titleMeasureText
+                        visible: false
+                        text: root.trackDisplay
+                        font.family: root.fontFamily
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
+
+                    readonly property real cycleWidth: titleRepeater.count >= 2
+                        && titleRepeater.itemAt(0) && titleRepeater.itemAt(1)
+                        ? titleRepeater.itemAt(0).implicitWidth
+                            + titleRepeater.itemAt(1).implicitWidth
+                        : titleMetrics.width + separatorMetrics.width
+                    readonly property bool overflows: titleMetrics.width > width
+
+                    Connections {
+                        target: root
+                        function onTrackDisplayChanged() {
+                            if (titleMarquee.running)
+                                titleMarquee.restart();
+                        }
+                    }
+
+                    Row {
+                        id: titleText
+                        x: titleViewport.overflows ? 0
+                            : Math.max(0, (titleViewport.width - titleMetrics.width) / 2)
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 0
+
+                        Repeater {
+                            id: titleRepeater
+                            model: titleViewport.overflows ? 4 : 1
+
+                            delegate: Text {
+                                required property int index
+                                text: index % 2 === 0
+                                    ? root.trackDisplay : "   •   "
+                                color: index % 2 === 0
+                                    ? root.textColor : root.separatorColor
+                                font.family: root.fontFamily
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                maximumLineCount: 1
+                            }
+                        }
+                    }
+
+                    NumberAnimation {
+                        id: titleMarquee
+                        target: titleText
+                        property: "x"
+                        running: root.isPlaying && titleViewport.overflows
+                        loops: Animation.Infinite
+                        from: 0
+                        to: -titleViewport.cycleWidth
+                        duration: Math.max(1, titleViewport.cycleWidth / 32 * 1000)
+                        easing.type: Easing.Linear
+                    }
                 }
             }
 
