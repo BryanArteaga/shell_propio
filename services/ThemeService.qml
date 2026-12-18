@@ -13,6 +13,10 @@ Item {
     property var wallpaperService: null
     property string adaptiveAccent: "#cba6f7"
     property string adaptiveAccentSecondary: "#94e2d5"
+    property string kittyErrorColor: "#f38ba8"
+    property string kittyTertiaryColor: "#94e2d5"
+    property string kittySelectionTextColor: "#ffffff"
+    property string kittyBackgroundColor: "#0d0e14"
     property string lastWallpaperPath: ""
     property string lastPaletteSettings: ""
     property string lastExtractionKey: ""
@@ -59,6 +63,47 @@ Item {
             return Math.max(0, Math.min(255, Math.round(value * 255))).toString(16).padStart(2, "0")
         }
         return "#" + byte(color.r) + byte(color.g) + byte(color.b)
+    }
+
+    function relativeLuminance(color) {
+        function linear(channel) {
+            return channel <= 0.04045
+                ? channel / 12.92
+                : Math.pow((channel + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * linear(color.r)
+            + 0.7152 * linear(color.g)
+            + 0.0722 * linear(color.b)
+    }
+
+    function contrastRatio(first, second) {
+        const firstLuminance = relativeLuminance(first)
+        const secondLuminance = relativeLuminance(second)
+        return (Math.max(firstLuminance, secondLuminance) + 0.05)
+            / (Math.min(firstLuminance, secondLuminance) + 0.05)
+    }
+
+    function ensureContrast(foreground, background, minimum) {
+        const target = minimum + 0.1
+        if (contrastRatio(foreground, background) >= target)
+            return foreground
+
+        const black = colorFromHex("#000000")
+        const white = colorFromHex("#ffffff")
+        const targetLightness = contrastRatio(black, background)
+            >= contrastRatio(white, background) ? 0 : 1
+        const source = hsl(foreground)
+        let passingLightness = targetLightness
+        let failingLightness = source.l
+        for (let i = 0; i < 16; i++) {
+            const candidateLightness = (passingLightness + failingLightness) / 2
+            const candidate = fromHsl(source.h, source.s, candidateLightness)
+            if (contrastRatio(candidate, background) >= target)
+                passingLightness = candidateLightness
+            else
+                failingLightness = candidateLightness
+        }
+        return fromHsl(source.h, source.s, passingLightness)
     }
 
     function hsl(color) {
@@ -172,6 +217,10 @@ Item {
                 on_surface_variant: dark ? "#c4c7d4" : "#525565"
             })
         }
+        const kittyError = variant && variant.error
+            ? colorFromHex(variant.error) : colorFromHex(dark ? "#f38ba8" : "#b4233b")
+        const kittyTertiary = variant && variant.tertiary
+            ? colorFromHex(variant.tertiary) : colorFromHex(dark ? "#94e2d5" : "#28685f")
         const seededPrimary = variant && variant.primary
             ? colorFromHex(variant.primary) : colorFromHex(adaptiveAccent)
         const seededSecondary = variant && variant.secondary
@@ -187,14 +236,20 @@ Item {
             ? colorFromHex(variant.surface_variant) : colorFromHex(dark ? "#171923" : "#e9eaf0")
 
         if (profileName === "obsidian") {
-            accent = shellConfig.themeMode === "custom"
+            const rawAccent = shellConfig.themeMode === "custom"
                 ? colorFromHex(shellConfig.customAccent || "#cba6f7")
                 : colorFromHex("#cba6f7")
-            accentSecondary = colorFromHex("#94e2d5")
+            if (dark) {
+                accent = rawAccent
+                accentSecondary = colorFromHex("#94e2d5")
+            } else {
+                const rawHsl = hsl(rawAccent)
+                accent = fromHsl(rawHsl.h, Math.max(0.45, Math.min(0.78, rawHsl.s)), 0.38)
+                const secHsl = hsl(colorFromHex("#94e2d5"))
+                accentSecondary = fromHsl(secHsl.h, Math.max(0.42, secHsl.s), 0.34)
+            }
             accentContainer = mix(accent, colorFromHex(dark ? "#000000" : "#ffffff"), dark ? 0.72 : 0.82)
             surfaceVariant = colorFromHex(dark ? "#171923" : "#e9eaf0")
-            const accentLuminance = 0.2126 * accent.r + 0.7152 * accent.g + 0.0722 * accent.b
-            textOnAccent = accentLuminance > 0.55 ? colorFromHex("#000000") : colorFromHex("#ffffff")
         } else if (!variant) {
             const primaryHsl = hsl(seededPrimary)
             const secondaryHsl = hsl(seededSecondary)
@@ -241,6 +296,18 @@ Item {
             textSecondary = colorFromHex(variant.on_surface_variant || (dark ? "#c4c7d4" : "#525565"))
         }
 
+        accent = ensureContrast(accent, bgCard, 3)
+        accentSecondary = ensureContrast(accentSecondary, bgCard, 3)
+        accentContainer = ensureContrast(accentContainer, bgPrimary, 3)
+        textPrimary = ensureContrast(textPrimary, bgCard, 4.5)
+        textSecondary = ensureContrast(textSecondary, bgCard, 4.5)
+        textOnAccent = ensureContrast(textOnAccent, accent, 4.5)
+        const onAccentContainer = variant && variant.on_primary_container
+            ? colorFromHex(variant.on_primary_container) : textOnAccent
+        const textOnAccentContainer = ensureContrast(onAccentContainer,
+            accentContainer, 4.5)
+        const kittyBackground = mix(bgCard, accent, dark ? 0.12 : 0.05)
+
         shellConfig.accentColor = toHex(accent)
         shellConfig.accentSecondary = toHex(accentSecondary)
         shellConfig.bgPrimary = toHex(bgPrimary)
@@ -252,6 +319,10 @@ Item {
         shellConfig.accentContainer = toHex(accentContainer)
         shellConfig.textOnAccent = toHex(textOnAccent)
         shellConfig.surfaceVariant = toHex(surfaceVariant)
+        kittyErrorColor = toHex(ensureContrast(kittyError, bgPrimary, 4.5))
+        kittyTertiaryColor = toHex(ensureContrast(kittyTertiary, bgPrimary, 4.5))
+        kittySelectionTextColor = toHex(textOnAccentContainer)
+        kittyBackgroundColor = toHex(kittyBackground)
 
         if (shellConfig.syncNiriTheme)
             niriThemeTimer.restart()
@@ -259,6 +330,7 @@ Item {
             niriThemeTimer.stop()
             niriThemeRemover.running = true
         }
+        kittyThemeTimer.restart()
     }
 
     function paletteScheme(profileName) {
@@ -343,7 +415,7 @@ Item {
             return
         const active = toHex(accent).replace("#", "")
         const inactive = toHex(borderSubtle).replace("#", "")
-        const config = "layout {\n    focus-ring {\n        width 2.5\n        active-color \"#" + active + "\"\n        inactive-color \"#" + inactive + "\"\n    }\n    border {\n        width 2\n        active-color \"#" + active + "\"\n        inactive-color \"#" + inactive + "\"\n    }\n}\n"
+        const config = "layout {\n    focus-ring {\n        width 2.5\n        active-color \"#" + active + "\"\n        inactive-color \"#" + inactive + "\"\n    }\n    border {\n        width 2.7\n        active-color \"#" + active + "\"\n        inactive-color \"#" + inactive + "\"\n    }\n}\n"
         niriThemeWriter.command = [
             "sh", "-c",
             "mkdir -p \"$HOME/.config/niri\" && tmp=\"$HOME/.config/niri/theme.kdl.tmp.$$\" && printf '%s' \"$1\" > \"$tmp\" && mv \"$tmp\" \"$HOME/.config/niri/theme.kdl\"",
@@ -352,11 +424,79 @@ Item {
         niriThemeWriter.running = true
     }
 
+    function writeKittyTheme() {
+        const terminalBackground = colorFromHex(kittyBackgroundColor)
+        const terminalAccent = ensureContrast(accent, terminalBackground, 3)
+        const terminalText = ensureContrast(textPrimary, terminalBackground, 4.5)
+        const terminalSecondaryText = ensureContrast(textSecondary,
+            terminalBackground, 4.5)
+        const terminalSelectionBackground = ensureContrast(accentContainer,
+            terminalBackground, 3)
+        const terminalSelectionText = ensureContrast(
+            colorFromHex(kittySelectionTextColor), terminalSelectionBackground, 4.5)
+        const ansiForeground = color =>
+            toHex(ensureContrast(color, terminalBackground, 4.5))
+        const error = colorFromHex(kittyErrorColor)
+        const tertiary = colorFromHex(kittyTertiaryColor)
+        const secondary = accentSecondary
+        const primary = accent
+        const mixedPrimaryTertiary = mix(primary, tertiary, 0.5)
+        const mixedSecondaryTertiary = mix(secondary, tertiary, 0.5)
+        const config = [
+            "background " + kittyBackgroundColor,
+            "foreground " + toHex(terminalText),
+            "selection_background " + toHex(terminalSelectionBackground),
+            "selection_foreground " + toHex(terminalSelectionText),
+            "cursor " + toHex(terminalAccent),
+            "cursor_text_color " + toHex(ensureContrast(textOnAccent,
+                terminalAccent, 4.5)),
+            "cursor_trail_color " + ansiForeground(accentSecondary),
+            "url_color " + ansiForeground(accentSecondary),
+            "active_border_color " + toHex(terminalAccent),
+            "inactive_border_color " + toHex(ensureContrast(borderSubtle,
+                terminalBackground, 3)),
+            "active_tab_background " + toHex(terminalAccent),
+            "active_tab_foreground " + toHex(ensureContrast(textOnAccent,
+                terminalAccent, 4.5)),
+            "inactive_tab_background " + toHex(bgCard),
+            "inactive_tab_foreground " + toHex(terminalSecondaryText),
+            "color0 " + toHex(bgCard),
+            "color1 " + ansiForeground(error),
+            "color2 " + ansiForeground(tertiary),
+            "color3 " + ansiForeground(secondary),
+            "color4 " + ansiForeground(primary),
+            "color5 " + ansiForeground(mixedPrimaryTertiary),
+            "color6 " + ansiForeground(mixedSecondaryTertiary),
+            "color7 " + ansiForeground(terminalSecondaryText),
+            "color8 " + ansiForeground(borderSubtle),
+            "color9 " + ansiForeground(mix(error, terminalText, 0.18)),
+            "color10 " + ansiForeground(mix(tertiary, terminalText, 0.18)),
+            "color11 " + ansiForeground(mix(secondary, terminalText, 0.18)),
+            "color12 " + ansiForeground(mix(primary, terminalText, 0.18)),
+            "color13 " + ansiForeground(mix(mixedPrimaryTertiary, terminalText, 0.18)),
+            "color14 " + ansiForeground(mix(mixedSecondaryTertiary, terminalText, 0.18)),
+            "color15 " + toHex(terminalText)
+        ].join("\n") + "\n"
+        kittyThemeWriter.command = [
+            "sh", "-c",
+            "mkdir -p \"$HOME/.config/kitty\" && tmp=\"$HOME/.config/kitty/shell-propio-theme.conf.tmp.$$\" && printf '%s' \"$1\" > \"$tmp\" && mv -f \"$tmp\" \"$HOME/.config/kitty/shell-propio-theme.conf\"",
+            "kitty-theme-writer", config
+        ]
+        kittyThemeWriter.running = true
+    }
+
     Timer {
         id: niriThemeTimer
         interval: 380
         repeat: false
         onTriggered: root.writeNiriTheme()
+    }
+
+    Timer {
+        id: kittyThemeTimer
+        interval: 380
+        repeat: false
+        onTriggered: root.writeKittyTheme()
     }
 
     Process {
@@ -412,6 +552,14 @@ Item {
     }
 
     Process {
+        id: kittyThemeWriter
+        onExited: (exitCode, exitStatus) => {
+            if (exitCode !== 0)
+                console.warn("ThemeService: could not write ~/.config/kitty/shell-propio-theme.conf")
+        }
+    }
+
+    Process {
         id: niriThemeRemover
         command: ["sh", "-c", "rm -f -- \"$HOME/.config/niri/theme.kdl\""]
         onExited: (exitCode, exitStatus) => {
@@ -422,6 +570,10 @@ Item {
 
     Connections {
         target: root.wallpaperService
+        function onPendingPathChanged() {
+            if (root.wallpaperService)
+                root.queueExtraction(root.wallpaperService.pendingPath, false)
+        }
         function onCurrentPathChanged() {
             if (root.wallpaperService)
                 root.queueExtraction(root.wallpaperService.currentPath, false)

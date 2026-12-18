@@ -112,6 +112,7 @@ Item {
         depthClockY: 14,
         depthClockFontSize: 135,
         nothingClockEnabled: true,
+        nothingClockShowBackground: false,
         nothingMetricsEnabled: true,
         nothingMediaEnabled: true,
         widgetMargin: 48,
@@ -136,20 +137,70 @@ Item {
 
     Behavior on accentColor {
         ColorAnimation {
-            duration: 350
-            easing.type: Easing.OutCubic
+            duration: root.animationDuration(800)
+            easing.type: Easing.InOutCubic
         }
     }
-    Behavior on accentSecondary { ColorAnimation { duration: 350; easing.type: Easing.OutCubic } }
-    Behavior on bgPrimary { ColorAnimation { duration: 350; easing.type: Easing.OutCubic } }
-    Behavior on bgCard { ColorAnimation { duration: 350; easing.type: Easing.OutCubic } }
-    Behavior on bgHover { ColorAnimation { duration: 350; easing.type: Easing.OutCubic } }
-    Behavior on borderSubtle { ColorAnimation { duration: 350; easing.type: Easing.OutCubic } }
-    Behavior on textPrimary { ColorAnimation { duration: 350; easing.type: Easing.OutCubic } }
-    Behavior on textSecondary { ColorAnimation { duration: 350; easing.type: Easing.OutCubic } }
-    Behavior on accentContainer { ColorAnimation { duration: 350; easing.type: Easing.OutCubic } }
-    Behavior on textOnAccent { ColorAnimation { duration: 350; easing.type: Easing.OutCubic } }
-    Behavior on surfaceVariant { ColorAnimation { duration: 350; easing.type: Easing.OutCubic } }
+    Behavior on accentSecondary {
+        ColorAnimation {
+            duration: root.animationDuration(800)
+            easing.type: Easing.InOutCubic
+        }
+    }
+    Behavior on bgPrimary {
+        ColorAnimation {
+            duration: root.animationDuration(800)
+            easing.type: Easing.InOutCubic
+        }
+    }
+    Behavior on bgCard {
+        ColorAnimation {
+            duration: root.animationDuration(800)
+            easing.type: Easing.InOutCubic
+        }
+    }
+    Behavior on bgHover {
+        ColorAnimation {
+            duration: root.animationDuration(800)
+            easing.type: Easing.InOutCubic
+        }
+    }
+    Behavior on borderSubtle {
+        ColorAnimation {
+            duration: root.animationDuration(800)
+            easing.type: Easing.InOutCubic
+        }
+    }
+    Behavior on textPrimary {
+        ColorAnimation {
+            duration: root.animationDuration(800)
+            easing.type: Easing.InOutCubic
+        }
+    }
+    Behavior on textSecondary {
+        ColorAnimation {
+            duration: root.animationDuration(800)
+            easing.type: Easing.InOutCubic
+        }
+    }
+    Behavior on accentContainer {
+        ColorAnimation {
+            duration: root.animationDuration(800)
+            easing.type: Easing.InOutCubic
+        }
+    }
+    Behavior on textOnAccent {
+        ColorAnimation {
+            duration: root.animationDuration(800)
+            easing.type: Easing.InOutCubic
+        }
+    }
+    Behavior on surfaceVariant {
+        ColorAnimation {
+            duration: root.animationDuration(800)
+            easing.type: Easing.InOutCubic
+        }
+    }
 
     function accentWithAlpha(alpha) {
         return Qt.rgba(root.accentColor.r, root.accentColor.g,
@@ -292,11 +343,11 @@ Item {
             root.pendingThemeMode = mode;
             return;
         }
-        root.persistValue("themeMode", mode);
-        if (mode === "adaptive")
-            root.persistValue("colorSchemeMode", "adaptive");
-        else if (mode === "lila" || mode === "custom")
-            root.persistValue("colorSchemeMode", "obsidian");
+        root.settings = Object.assign({}, root.settings, {
+            themeMode: mode,
+            colorSchemeMode: mode === "adaptive" ? "adaptive" : "obsidian"
+        });
+        root.writeSettings();
     }
 
     function setAdaptiveAccent(accent) {
@@ -410,21 +461,75 @@ Item {
     }
 
     function persistDesktopWidgets(widgets) {
+        const normalizedWidgets = root.normalizeDesktopWidgets(widgets);
         const updatedSettings = Object.assign({}, root.settings, {
-            desktopWidgets: widgets,
+            desktopWidgets: normalizedWidgets,
             desktopWidgetsManaged: true
         });
         root.settings = updatedSettings;
         root.writeSettings();
     }
 
+    function normalizeDesktopWidgets(widgets) {
+        return widgets.map((widget, index) => {
+            if (!widget || typeof widget !== "object" || Array.isArray(widget)) {
+                console.warn("ShellConfig: skipping invalid desktop widget at index", index);
+                return null;
+            }
+            const normalized = Object.assign({}, widget);
+            const rawScale = normalized.scale === undefined ? 1 : Number(normalized.scale);
+            const legacyScale = Number.isFinite(rawScale) && rawScale > 0 ? rawScale : 1;
+            if (normalized.scale !== undefined
+                    && (!Number.isFinite(rawScale) || rawScale <= 0))
+                console.warn("ShellConfig: invalid legacy widget scale at index", index);
+            const rawWidth = Number(normalized.width);
+            const rawHeight = Number(normalized.height);
+            const width = Number.isFinite(rawWidth) && rawWidth > 0 ? rawWidth : 280;
+            const height = Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 160;
+            const x = Number(normalized.x);
+            const y = Number(normalized.y);
+            if (normalized.scale !== undefined) {
+                normalized.x = (Number.isFinite(x) ? x : 0)
+                    - width * (legacyScale - 1) / 2;
+                normalized.y = (Number.isFinite(y) ? y : 0)
+                    - height * (legacyScale - 1) / 2;
+            } else {
+                normalized.x = Number.isFinite(x) ? x : 0;
+                normalized.y = Number.isFinite(y) ? y : 0;
+            }
+            normalized.width = Math.max(120, width * legacyScale);
+            normalized.height = Math.max(88, height * legacyScale);
+            delete normalized.scale;
+            return normalized;
+        }).filter(widget => widget !== null);
+    }
+
+    property bool _writePending: false
+
     function writeSettings() {
+        root._writePending = true;
+        writeDebounceTimer.restart();
+    }
+
+    function _flushWriteSettings() {
+        if (configWriter.running) {
+            root._writePending = true;
+            return;
+        }
+        root._writePending = false;
         configWriter.exec([
             "sh", "-c",
-            "mkdir -p \"$HOME/.config/quickshell\" && printf '%s\\n' \"$1\" > \"$HOME/.config/quickshell/shell_config.json\"",
+            "mkdir -p \"$HOME/.config/quickshell\" && tmp=$(mktemp \"$HOME/.config/quickshell/.shell_config.XXXXXX\") && printf '%s\\n' \"$1\" > \"$tmp\" && mv -f \"$tmp\" \"$HOME/.config/quickshell/shell_config.json\"",
             "shell-config",
             JSON.stringify(root.settings, null, 2)
         ]);
+    }
+
+    Timer {
+        id: writeDebounceTimer
+        interval: 150
+        repeat: false
+        onTriggered: root._flushWriteSettings()
     }
 
     function loadSettings(data) {
@@ -437,7 +542,9 @@ Item {
                     if (!Array.isArray(root.settings.desktopWidgets)) {
                         console.warn("ShellConfig: desktopWidgets must be an array");
                         root.settings.desktopWidgets = [];
-                    }
+                    } else
+                        root.settings.desktopWidgets =
+                            root.normalizeDesktopWidgets(root.settings.desktopWidgets);
                     if (typeof root.settings.desktopWidgetsManaged !== "boolean")
                         root.settings.desktopWidgetsManaged = false;
                     if (root.settings.themePolarity !== "dark"
@@ -581,11 +688,11 @@ Item {
         if (root.pendingThemeMode.length > 0) {
             const mode = root.pendingThemeMode;
             root.pendingThemeMode = "";
-            root.persistValue("themeMode", mode);
-            if (mode === "adaptive")
-                root.persistValue("colorSchemeMode", "adaptive");
-            else
-                root.persistValue("colorSchemeMode", "obsidian");
+            root.settings = Object.assign({}, root.settings, {
+                themeMode: mode,
+                colorSchemeMode: mode === "adaptive" ? "adaptive" : "obsidian"
+            });
+            root.writeSettings();
         }
         if (root.pendingAdaptiveAccent.length > 0) {
             const accent = root.pendingAdaptiveAccent;
@@ -633,6 +740,8 @@ Item {
         onExited: (exitCode, exitStatus) => {
             if (exitCode !== 0)
                 console.warn("ShellConfig: could not persist settings (exit", exitCode, ")");
+            if (root._writePending)
+                root._flushWriteSettings();
         }
     }
 }
