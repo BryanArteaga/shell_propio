@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Services.Mpris
 import Quickshell.Wayland
 import "../services" as Services
 
@@ -28,6 +29,8 @@ PanelWindow {
         return Array.isArray(stored) ? stored : [];
     }
     readonly property var player: root.mediaService ? root.mediaService.activePlayer : null
+    readonly property bool playerPlaying: root.player !== null
+        && root.player.playbackState === MprisPlaybackState.Playing
     readonly property string artworkUrl: root.player && root.mediaService
         ? root.mediaService.artworkUrl(root.player) : ""
     readonly property real trackProgress: root.player && root.player.length > 0
@@ -64,7 +67,6 @@ PanelWindow {
                     y: root.height * Number(root.shellConfig.getSetting("depthClockY")) / 100,
                     width: 460,
                     height: 180,
-                    scale: 1,
                     backgroundOpacity: 0.35,
                     visible: true,
                     z: 1
@@ -79,7 +81,6 @@ PanelWindow {
                         y: root.height * 0.2,
                         width: 460,
                         height: 300,
-                        scale: 1,
                         backgroundOpacity: 0,
                         visible: true,
                         z: 1
@@ -93,7 +94,6 @@ PanelWindow {
                         y: root.height - margin - 220,
                         width: 330,
                         height: 220,
-                        scale: 1,
                         backgroundOpacity: 0.92,
                         visible: true,
                         z: 2
@@ -107,7 +107,6 @@ PanelWindow {
                         y: root.height - margin - 220 - 142 - 24,
                         width: 360,
                         height: 142,
-                        scale: 1,
                         backgroundOpacity: 0.92,
                         visible: true,
                         z: 3
@@ -171,6 +170,26 @@ PanelWindow {
             + " de " + months[date.getMonth()];
     }
 
+    function spanishDateLine(date) {
+        const weekdays = [
+            "domingo", "lunes", "martes", "miércoles",
+            "jueves", "viernes", "sábado"
+        ];
+        const months = [
+            "enero", "febrero", "marzo", "abril", "mayo", "junio",
+            "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
+        ];
+        const thursday = new Date(Date.UTC(date.getFullYear(), date.getMonth(),
+            date.getDate()));
+        thursday.setUTCDate(thursday.getUTCDate()
+            + 3 - ((thursday.getUTCDay() + 6) % 7));
+        const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
+        const week = Math.ceil(((thursday - yearStart) / 86400000 + 1) / 7);
+        return weekdays[date.getDay()].toUpperCase() + " · " + date.getDate()
+            + " " + months[date.getMonth()].toUpperCase()
+            + " · SEMANA " + week;
+    }
+
     anchors {
         top: true
         bottom: true
@@ -192,6 +211,15 @@ PanelWindow {
 
     Region {
         id: clickThroughRegion
+        Region {
+            item: mediaHitbox.visible ? mediaHitbox : null
+        }
+        Region {
+            item: widgetEditor.mediaFrame
+        }
+        Region {
+            item: widgetEditor.calendarFrame
+        }
     }
 
     Region {
@@ -208,6 +236,9 @@ PanelWindow {
         z: -2
         source: root.style === "depth"
             ? root.wallpaperUrl(root.depthService ? root.depthService.wallpaperPath : "") : ""
+        sourceSize: Qt.size(
+            Math.max(1, Math.ceil(width * Screen.devicePixelRatio)),
+            Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
         fillMode: root.wallpaperFillMode
         asynchronous: true
         cache: true
@@ -227,7 +258,11 @@ PanelWindow {
         Image {
             anchors.fill: parent
             source: root.wallpaperService
+                && root.wallpaperService.transitionActive
                 ? root.wallpaperUrl(root.wallpaperService.transitionFromPath) : ""
+            sourceSize: Qt.size(
+                Math.max(1, Math.ceil(width * Screen.devicePixelRatio)),
+                Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
             fillMode: root.wallpaperFillMode
             asynchronous: true
             cache: true
@@ -238,7 +273,11 @@ PanelWindow {
         Image {
             anchors.fill: parent
             source: root.wallpaperService
+                && root.wallpaperService.transitionActive
                 ? root.wallpaperUrl(root.wallpaperService.transitionToPath) : ""
+            sourceSize: Qt.size(
+                Math.max(1, Math.ceil(width * Screen.devicePixelRatio)),
+                Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
             fillMode: root.wallpaperFillMode
             asynchronous: true
             cache: true
@@ -266,6 +305,7 @@ PanelWindow {
 
         Column {
             anchors.centerIn: parent
+            width: parent.width
             spacing: -8
 
             Text {
@@ -311,6 +351,9 @@ PanelWindow {
         z: 2
         source: root.style === "depth"
             ? root.wallpaperUrl(root.depthService ? root.depthService.maskPath : "") : ""
+        sourceSize: Qt.size(
+            Math.max(1, Math.ceil(width * Screen.devicePixelRatio)),
+            Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
         fillMode: root.wallpaperFillMode
         asynchronous: true
         cache: true
@@ -353,100 +396,38 @@ PanelWindow {
             height: parent.height * 0.48
             visible: Boolean(root.shellConfig.getSetting("nothingClockEnabled"))
 
-            function patternFor(character) {
-                switch (character) {
-                case "0": return "01110100011001110101110011000101110";
-                case "1": return "00100011000010000100001000010001110";
-                case "2": return "01110100010000100010001000100011111";
-                case "3": return "11110000010000101110000010000111110";
-                case "4": return "00010001100101010010111110001000010";
-                case "5": return "11111100001000011110000010000111110";
-                case "6": return "01110100001000011110100011000101110";
-                case "7": return "11111000010001000100010000100001000";
-                case "8": return "01110100011000101110100011000101110";
-                case "9": return "01110100011000101111000010000101110";
-                case ":": return "00000001000001000000001000001000000";
-                default: return "00000000000000000000000000000000000";
+            Rectangle {
+                anchors.fill: parent
+                radius: 16
+                color: Services.ShellConfig.bgCard
+                visible: Boolean(root.shellConfig.getSetting("nothingClockShowBackground"))
+            }
+
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: Math.min(clockCard.width - 32,
+                    25 * Math.min(20, clockCard.height / 10))
+                spacing: 12
+
+                DotMatrixText {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: Math.min(clockCard.height * 0.66,
+                        width * 7 / 25)
+                    text: Qt.formatDateTime(nothingClock.date, "HH:mm")
+                    maxDotSize: 20
                 }
-            }
 
-            Text {
-                text: "HORA LOCAL"
-                color: Services.ShellConfig.accentColor
-                font.family: "Red Hat Mono"
-                font.pixelSize: 11
-                font.weight: Font.Bold
-                font.letterSpacing: 2.4
-            }
-
-            Item {
-                id: dotClock
-                property string digits: Qt.formatDateTime(nothingClock.date, "HH:mm")
-                readonly property real cellSize: Math.min(20, clockCard.width / 25)
-                x: 0
-                y: 30
-                width: 23 * cellSize + 16
-                height: 7 * cellSize
-
-                Repeater {
-                    model: dotClock.digits.length
-
-                    delegate: Item {
-                        required property int index
-                        readonly property string character: dotClock.digits.charAt(index)
-                        readonly property string pattern: clockCard.patternFor(character)
-                        x: index * (5 * dotClock.cellSize + 4)
-                            - (index > 2 ? 2 * dotClock.cellSize : 0)
-                        width: (character === ":" ? 3 : 5) * dotClock.cellSize
-                        height: 7 * dotClock.cellSize
-
-                        Repeater {
-                            model: 35
-
-                            delegate: Rectangle {
-                                required property int index
-                                readonly property int row: Math.floor(index / 5)
-                                readonly property int column: index % 5
-                                width: dotClock.cellSize * 0.52
-                                height: width
-                                radius: width / 2
-                                x: column * dotClock.cellSize
-                                    + (dotClock.cellSize - width) / 2
-                                y: row * dotClock.cellSize
-                                    + (dotClock.cellSize - height) / 2
-                                visible: pattern.charAt(index) === "1"
-                                color: character === ":"
-                                    ? Services.ShellConfig.accentColor : Services.ShellConfig.textPrimary
-                            }
-                        }
-
-                    }
+                Text {
+                    Layout.fillWidth: true
+                    text: root.spanishDateLine(nothingClock.date)
+                    color: Services.ShellConfig.textSecondary
+                    font.family: "Red Hat Mono"
+                    font.pixelSize: 11
+                    opacity: 0.75
+                    font.letterSpacing: 1
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
                 }
-            }
-
-            Text {
-                y: dotClock.y + dotClock.height + 16
-                text: root.spanishDate(nothingClock.date).toUpperCase()
-                color: Services.ShellConfig.textSecondary
-                font.family: "Red Hat Mono"
-                font.pixelSize: 11
-                font.letterSpacing: 2
-            }
-
-            Text {
-                y: dotClock.y + dotClock.height + 62
-                text: {
-                    const hour = nothingClock.date.getHours();
-                    if (hour < 12)
-                        return "Buenos días.";
-                    if (hour < 19)
-                        return "Buenas tardes.";
-                    return "Buenas noches.";
-                }
-                color: Services.ShellConfig.textPrimary
-                font.family: "Red Hat Text"
-                font.pixelSize: Math.min(56, clockCard.width * 0.09)
-                font.weight: Font.Light
             }
         }
 
@@ -547,8 +528,9 @@ PanelWindow {
         }
 
         Rectangle {
-            id: mediaCard
+            id: mediaHitbox
             visible: Boolean(root.shellConfig.getSetting("nothingMediaEnabled"))
+                && root.player !== null
             width: Math.min(parent.width * 0.36, 720)
             height: 142
             radius: 24
@@ -562,128 +544,151 @@ PanelWindow {
                 bottomMargin: 24
             }
 
-            Rectangle {
-                id: vinyl
-                width: 94
-                height: 94
-                radius: 47
-                anchors {
-                    left: parent.left
-                    verticalCenter: parent.verticalCenter
-                    leftMargin: 22
-                }
-                color: Services.ShellConfig.bgHover
-                border.width: 1
-                border.color: Services.ShellConfig.borderMuted
-
-                Image {
-                    id: albumArt
-                    anchors.fill: parent
-                    anchors.margins: 3
-                    source: root.artworkUrl
-                    fillMode: Image.PreserveAspectCrop
-                    asynchronous: true
-                    cache: true
-                    visible: false
-                    layer.enabled: true
-                    layer.smooth: true
-                }
+            RowLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 16
 
                 Rectangle {
-                    id: albumMask
-                    anchors.fill: albumArt
-                    radius: width / 2
-                    color: Services.ShellConfig.textPrimary
-                    visible: false
-                    layer.enabled: true
-                    layer.smooth: true
-                }
+                    id: albumCover
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: Math.min(118, mediaHitbox.height - 32)
+                    Layout.preferredHeight: mediaHitbox.height - 32
+                    Layout.maximumWidth: 118
+                    radius: 18
+                    color: Services.ShellConfig.bgHover
+                    clip: true
 
-                MultiEffect {
-                    anchors.fill: albumArt
-                    source: albumArt
-                    maskEnabled: true
-                    maskSource: albumMask
-                    maskThresholdMin: 0.5
-                    maskSpreadAtMin: 1
-                    maskSpreadAtMax: 1
-                    visible: albumArt.status === Image.Ready
-                }
-
-                Text {
-                    anchors.centerIn: parent
-                    visible: !root.player || albumArt.status !== Image.Ready
-                    text: String.fromCodePoint(0xf0388)
-                    color: Services.ShellConfig.accentColor
-                    font.family: "Symbols Nerd Font"
-                    font.pixelSize: 22
-                }
-            }
-
-            ColumnLayout {
-                anchors {
-                    left: vinyl.right
-                    right: parent.right
-                    verticalCenter: parent.verticalCenter
-                    leftMargin: 22
-                    rightMargin: 24
-                }
-                spacing: 5
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 8
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        spacing: 2
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: root.player && root.player.trackTitle
-                                ? root.player.trackTitle : "Sin reproducción"
-                            color: Services.ShellConfig.textPrimary
-                            font.family: "Red Hat Mono"
-                            font.pixelSize: 11
-                            font.weight: Font.Bold
-                            elide: Text.ElideRight
-                        }
-
-                        Text {
-                            Layout.fillWidth: true
-                            text: root.player
-                                ? (root.player.trackArtist || "MPRIS") : "NOTHING PLAYER"
-                            color: Services.ShellConfig.textSecondary
-                            font.family: "Red Hat Mono"
-                            font.pixelSize: 9
-                            elide: Text.ElideRight
-                        }
+                    Image {
+                        id: albumArt
+                        anchors.fill: parent
+                        source: root.artworkUrl
+                        sourceSize: Qt.size(236, 236)
+                        fillMode: Image.PreserveAspectCrop
+                        asynchronous: true
+                        cache: true
+                        visible: status === Image.Ready
                     }
 
                     Text {
-                        text: root.player && root.player.isPlaying
-                            ? String.fromCodePoint(0xf03e4)
-                            : String.fromCodePoint(0xf040a)
+                        anchors.centerIn: parent
+                        visible: albumArt.status !== Image.Ready
+                        text: String.fromCodePoint(0xf0388)
                         color: Services.ShellConfig.accentColor
                         font.family: "Symbols Nerd Font"
-                        font.pixelSize: 15
+                        font.pixelSize: 28
                     }
                 }
 
-                Row {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 4
+                    Layout.fillHeight: true
+                    spacing: 6
 
-                    Repeater {
-                        model: 30
-                        delegate: Rectangle {
-                            required property int index
-                            width: 5
-                            height: 3 + ((index * 7) % 8)
-                            radius: 2
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: index / 30 <= root.trackProgress
-                                ? Services.ShellConfig.accentColor : Services.ShellConfig.borderMuted
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.player && root.player.trackTitle
+                            ? root.player.trackTitle : "Reproducción"
+                        color: Services.ShellConfig.textPrimary
+                        font.family: "Red Hat Text"
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.player ? (root.player.trackArtist || "Artista desconocido") : ""
+                        color: Services.ShellConfig.textSecondary
+                        font.family: "Red Hat Text"
+                        font.pixelSize: 10
+                        elide: Text.ElideRight
+                        maximumLineCount: 1
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 6
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 3
+                            color: Services.ShellConfig.bgHover
+                        }
+
+                        Rectangle {
+                            width: parent.width * root.trackProgress
+                            height: parent.height
+                            radius: 3
+                            color: Services.ShellConfig.accentColor
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: Boolean(root.player && root.player.canSeek
+                                && root.player.length > 0)
+                            onClicked: mouse => {
+                                root.player.position = Math.max(0,
+                                    Math.min(1, mouse.x / width)) * root.player.length;
+                            }
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.alignment: Qt.AlignHCenter
+                        spacing: 16
+
+                        Repeater {
+                            model: [
+                                { icon: "‹", action: "previous",
+                                    enabled: Boolean(root.player && root.player.canGoPrevious) },
+                                { icon: root.playerPlaying ? "Ⅱ" : "▶",
+                                    action: "toggle",
+                                    enabled: Boolean(root.player && root.player.canTogglePlaying) },
+                                { icon: "›", action: "next",
+                                    enabled: Boolean(root.player && root.player.canGoNext) }
+                            ]
+
+                            delegate: Rectangle {
+                                required property var modelData
+                                property bool hovered: false
+                                Layout.preferredWidth: modelData.action === "toggle" ? 30 : 26
+                                Layout.preferredHeight: modelData.action === "toggle" ? 30 : 26
+                                radius: width / 2
+                                color: modelData.action === "toggle"
+                                    ? Services.ShellConfig.accentColor
+                                    : (hovered
+                                        ? Services.ShellConfig.accentWithAlpha(0.15)
+                                        : "transparent")
+                                opacity: modelData.enabled ? 1 : 0.45
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    text: modelData.icon
+                                    color: modelData.action === "toggle"
+                                        ? Services.ShellConfig.textOnAccent
+                                        : Services.ShellConfig.textPrimary
+                                    font.pixelSize: modelData.action === "toggle" ? 13 : 17
+                                }
+
+                                MouseArea {
+                                    anchors.fill: parent
+                                    enabled: modelData.enabled
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onEntered: parent.hovered = true
+                                    onExited: parent.hovered = false
+                                    onClicked: {
+                                        if (modelData.action === "previous")
+                                            root.player.previous();
+                                        else if (modelData.action === "next")
+                                            root.player.next();
+                                        else
+                                            root.player.togglePlaying();
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -41,6 +41,26 @@ Item {
             + " de " + months[date.getMonth()];
     }
 
+    function spanishDateLine(date) {
+        const weekdays = [
+            "domingo", "lunes", "martes", "miércoles",
+            "jueves", "viernes", "sábado"
+        ];
+        const months = [
+            "enero", "febrero", "marzo", "abril", "mayo", "junio",
+            "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
+        ];
+        const thursday = new Date(Date.UTC(date.getFullYear(), date.getMonth(),
+            date.getDate()));
+        thursday.setUTCDate(thursday.getUTCDate()
+            + 3 - ((thursday.getUTCDay() + 6) % 7));
+        const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
+        const week = Math.ceil(((thursday - yearStart) / 86400000 + 1) / 7);
+        return weekdays[date.getDay()].toUpperCase() + " · " + date.getDate()
+            + " " + months[date.getMonth()].toUpperCase()
+            + " · SEMANA " + week;
+    }
+
     function monthCell(index) {
         const firstWeekday = (new Date(root.calendarMonth.getFullYear(),
             root.calendarMonth.getMonth(), 1).getDay() + 6) % 7;
@@ -72,23 +92,6 @@ Item {
         return Math.round(root.metricValue(name)) + "%";
     }
 
-    function dotPattern(character) {
-        switch (character) {
-        case "0": return "01110100011001110101110011000101110";
-        case "1": return "00100011000010000100001000010001110";
-        case "2": return "01110100010000100010001000100011111";
-        case "3": return "11110000010000101110000010000111110";
-        case "4": return "00010001100101010010111110001000010";
-        case "5": return "11111100001000011110000010000111110";
-        case "6": return "01110100001000011110100011000101110";
-        case "7": return "11111000010001000100010000100001000";
-        case "8": return "01110100011000101110100011000101110";
-        case "9": return "01110100011000101111000010000101110";
-        case ":": return "00000001000001000000001000001000000";
-        default: return "00000000000000000000000000000000000";
-        }
-    }
-
     function playerArtwork() {
         return root.player && root.mediaService
             ? root.mediaService.artworkUrl(root.player) : "";
@@ -106,6 +109,13 @@ Item {
     }
 
     onPlayerChanged: root.requestArtwork()
+
+    Connections {
+        target: root
+        function onProgressChanged() {
+            progressCanvas.requestPaint();
+        }
+    }
 
     Connections {
         target: root.player
@@ -133,7 +143,7 @@ Item {
     Column {
         anchors.fill: parent
         anchors.margins: Math.max(12, Math.min(24, Math.min(root.width, root.height) * 0.07))
-        spacing: 8
+        spacing: root.height < 140 ? 4 : 8
         visible: root.widgetType === "depth-clock" || root.widgetType === "greeting"
 
         Text {
@@ -154,7 +164,9 @@ Item {
                     : (root.widgetData.showSeconds ? "HH:mm:ss" : "HH:mm"))
             color: Services.ShellConfig.textPrimary
             font.family: "Red Hat Text"
-            font.pixelSize: Math.min(76, root.height * 0.43)
+            font.pixelSize: Math.max(18, Math.min(76,
+                (root.height - (root.widgetType === "greeting" ? 96 : 64)) * 0.65,
+                root.width * 0.22))
             font.weight: Font.Light
             font.letterSpacing: -2
             elide: Text.ElideRight
@@ -180,8 +192,9 @@ Item {
             }
             color: Services.ShellConfig.textPrimary
             font.family: "Red Hat Text"
-            font.pixelSize: 21
+            font.pixelSize: Math.max(14, Math.min(21, root.height * 0.13))
             font.weight: Font.Medium
+            elide: Text.ElideRight
         }
     }
 
@@ -190,62 +203,27 @@ Item {
         visible: root.widgetType === "dot-clock"
         Column {
             anchors.centerIn: parent
-            width: parent.width
-            spacing: 12
-            Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: "HORA LOCAL"
-                color: Services.ShellConfig.accentColor
-                font.family: "Red Hat Mono"
-                font.pixelSize: 10
-                font.weight: Font.Bold
-                font.letterSpacing: 2
-            }
-            Row {
+            width: Math.min(parent.width, parent.height * 25 / 9)
+            spacing: 8
+            DotMatrixText {
                 id: dotClock
-                anchors.horizontalCenter: parent.horizontalCenter
-                spacing: dotSize * 0.4
-                readonly property real dotSize: Math.min(12, parent.width / 29)
-                readonly property string digits: Qt.formatDateTime(clock.date,
+                width: parent.width
+                height: Math.min(root.height * 0.62, width * 7 / 25)
+                text: Qt.formatDateTime(clock.date,
                     root.widgetData.use24Hour === false ? "h:mm" : "HH:mm")
-                Repeater {
-                    model: dotClock.digits.length
-                    delegate: Item {
-                        id: dotDigit
-                        required property int index
-                        readonly property string character: dotClock.digits.charAt(index)
-                        readonly property string pattern: root.dotPattern(character)
-                        width: (character === ":" ? 3 : 5) * dotClock.dotSize
-                        height: 7 * dotClock.dotSize
-                        Repeater {
-                            model: 35
-                            delegate: Rectangle {
-                                required property int index
-                                readonly property int row: Math.floor(index / 5)
-                                readonly property int column: index % 5
-                                width: dotClock.dotSize * 0.5
-                                height: width
-                                radius: width / 2
-                                x: column * dotClock.dotSize
-                                    + (dotClock.dotSize - width) / 2
-                                y: row * dotClock.dotSize
-                                    + (dotClock.dotSize - height) / 2
-                                visible: dotDigit.pattern.charAt(index) === "1"
-                                color: dotDigit.character === ":"
-                                    ? Services.ShellConfig.accentColor
-                                    : Services.ShellConfig.textPrimary
-                            }
-                        }
-                    }
-                }
+                maxDotSize: 24
+                color: Services.ShellConfig.textPrimary
             }
             Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: root.spanishDate(clock.date).toUpperCase()
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: root.spanishDateLine(clock.date)
                 color: Services.ShellConfig.textSecondary
                 font.family: "Red Hat Mono"
-                font.pixelSize: 9
-                font.letterSpacing: 1.1
+                font.pixelSize: Math.min(11, root.height * 0.07)
+                font.letterSpacing: 0.4
+                opacity: 0.75
+                elide: Text.ElideRight
             }
         }
     }
@@ -272,7 +250,7 @@ Item {
                 : (root.weatherService && root.weatherService.loading ? "…" : "—")
             color: Services.ShellConfig.textPrimary
             font.family: "Red Hat Text"
-            font.pixelSize: Math.min(parent.width, parent.height) * 0.36
+            font.pixelSize: Math.max(16, Math.min(parent.width * 0.32, (parent.height - 56) * 0.55))
             font.weight: Font.Light
         }
         Text {
@@ -288,11 +266,13 @@ Item {
             font.pixelSize: 22
         }
         Column {
+            width: parent.width - 16
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
             spacing: 3
             Text {
-                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
                 text: root.weatherService && root.weatherService.ready
                     ? root.weatherService.description : "Clima no disponible"
                 color: Services.ShellConfig.textPrimary
@@ -301,7 +281,8 @@ Item {
                 elide: Text.ElideRight
             }
             Text {
-                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
                 text: root.weatherService && root.weatherService.ready
                     ? "Sensación " + Math.round(root.weatherService.feelsLikeC) + "° · "
                         + root.weatherService.humidity + "% humedad"
@@ -310,6 +291,7 @@ Item {
                 color: Services.ShellConfig.textSecondary
                 font.family: "Red Hat Mono"
                 font.pixelSize: 8
+                elide: Text.ElideRight
             }
         }
     }
@@ -335,6 +317,7 @@ Item {
                     font.family: "Red Hat Text"
                     font.pixelSize: 15
                     font.weight: Font.DemiBold
+                    elide: Text.ElideRight
                 }
                 Repeater {
                     model: [-1, 1]
@@ -365,8 +348,9 @@ Item {
                     delegate: Item {
                         required property int index
                         width: (calendarGrid.width - calendarGrid.columnSpacing * 6) / 7
-                        height: Math.max(18,
-                            (calendarColumn.height - calendarColumn.spacing - 28) / 7)
+                        height: Math.max(12,
+                            (calendarColumn.height - calendarColumn.spacing - 28
+                                - calendarGrid.rowSpacing * 6) / 7)
                         readonly property int dayIndex: index - 7
                         readonly property int day: root.monthCell(dayIndex)
                         readonly property bool inMonth: index < 7
@@ -452,7 +436,7 @@ Item {
                 text: Math.round(root.metricValue("CPU")) + "%"
                 color: Services.ShellConfig.textPrimary
                 font.family: "Red Hat Text"
-                font.pixelSize: 25
+                font.pixelSize: Math.max(10, Math.round(singleDial.width * 0.22))
                 font.weight: Font.DemiBold
             }
             Text {
@@ -460,15 +444,18 @@ Item {
                 text: "CPU"
                 color: Services.ShellConfig.textSecondary
                 font.family: "Red Hat Mono"
-                font.pixelSize: 9
+                font.pixelSize: Math.max(7, Math.round(singleDial.width * 0.08))
             }
         }
     }
 
-    Row {
+    Grid {
+        id: systemGrid
         anchors.fill: parent
         anchors.margins: 12
-        spacing: 8
+        columns: root.width > root.height * 1.3 ? 3 : 1
+        rowSpacing: 8
+        columnSpacing: 8
         visible: root.widgetType === "system"
 
         Repeater {
@@ -476,11 +463,14 @@ Item {
             delegate: Item {
                 id: metricGauge
                 required property string modelData
-                width: (parent.width - parent.spacing * 2) / 3
-                height: parent.height
+                width: parent.columns === 3
+                    ? (parent.width - parent.columnSpacing * 2) / 3 : parent.width
+                height: parent.columns === 3
+                    ? parent.height : (parent.height - parent.rowSpacing * 2) / 3
                 Canvas {
                     id: gaugeCanvas
-                    width: Math.min(metricGauge.width - 8, metricGauge.height * 0.64)
+                    width: Math.min(metricGauge.width - 8,
+                        metricGauge.height * (systemGrid.columns === 3 ? 0.64 : 0.92))
                     height: width
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
@@ -524,7 +514,7 @@ Item {
                             text: root.metricLabel(metricGauge.modelData)
                             color: Services.ShellConfig.textPrimary
                             font.family: "Red Hat Text"
-                            font.pixelSize: Math.max(11, gaugeCanvas.width * 0.18)
+                            font.pixelSize: Math.max(8, gaugeCanvas.width * 0.18)
                             font.weight: Font.DemiBold
                         }
                         Text {
@@ -544,19 +534,29 @@ Item {
         anchors.fill: parent
         visible: root.widgetType === "media"
 
+        readonly property bool wideLayout: root.width > root.height * 1.3
+
         Rectangle {
             id: cover
-            width: Math.min(parent.height - 24, 108)
+            width: parent.wideLayout
+                ? Math.min(parent.height - 24, 108)
+                : Math.min(parent.width * 0.3, parent.height * 0.3, 72)
             height: width
             radius: 12
-            anchors.left: parent.left
+            anchors.left: parent.wideLayout ? parent.left : undefined
             anchors.leftMargin: 12
-            anchors.verticalCenter: parent.verticalCenter
+            anchors.top: parent.wideLayout ? undefined : parent.top
+            anchors.topMargin: 10
+            anchors.horizontalCenter: parent.wideLayout ? undefined : parent.horizontalCenter
+            anchors.verticalCenter: parent.wideLayout ? parent.verticalCenter : undefined
             color: Services.ShellConfig.bgHover
             clip: true
             Image {
                 anchors.fill: parent
                 source: root.playerArtwork()
+                sourceSize: Qt.size(
+                    Math.max(1, Math.ceil(width * Screen.devicePixelRatio)),
+                    Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
                 cache: true
@@ -571,12 +571,14 @@ Item {
         }
 
         Column {
-            anchors.left: cover.right
+            anchors.left: parent.wideLayout ? cover.right : parent.left
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: 12
+            anchors.top: parent.wideLayout ? undefined : cover.bottom
+            anchors.topMargin: parent.wideLayout ? 0 : 6
+            anchors.verticalCenter: parent.wideLayout ? parent.verticalCenter : undefined
+            anchors.leftMargin: parent.wideLayout ? 12 : 10
             anchors.rightMargin: 12
-            spacing: 5
+            spacing: Math.max(3, Math.min(5, root.height * 0.025))
 
             Text {
                 width: parent.width
@@ -584,7 +586,7 @@ Item {
                     ? root.player.trackTitle : "Sin reproducción activa"
                 color: Services.ShellConfig.textPrimary
                 font.family: "Red Hat Text"
-                font.pixelSize: 13
+                font.pixelSize: Math.min(13, root.height * 0.09)
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
             }
@@ -593,13 +595,14 @@ Item {
                 text: root.player ? (root.player.trackArtist || "MPRIS") : "Reproductor multimedia"
                 color: Services.ShellConfig.textSecondary
                 font.family: "Red Hat Text"
-                font.pixelSize: 10
+                font.pixelSize: Math.min(10, root.height * 0.07)
                 elide: Text.ElideRight
             }
             Canvas {
                 id: progressCanvas
                 width: parent.width
                 height: 5
+                onWidthChanged: requestPaint()
                 onPaint: {
                     const context = getContext("2d");
                     context.clearRect(0, 0, width, height);
@@ -615,7 +618,8 @@ Item {
                 }
                 MouseArea {
                     anchors.fill: parent
-                    enabled: Boolean(root.player && root.player.length > 0)
+                    enabled: Boolean(root.player && root.player.canSeek
+                        && root.player.length > 0)
                     onClicked: mouse => {
                         root.player.position = Math.max(0, Math.min(1, mouse.x / width))
                             * root.player.length;
@@ -624,25 +628,40 @@ Item {
             }
             Row {
                 anchors.horizontalCenter: parent.horizontalCenter
-                spacing: 22
+                spacing: Math.min(22, root.width * 0.05)
                 Repeater {
                     model: [
-                        { icon: "‹", action: "previous" },
+                        { icon: "‹", action: "previous",
+                            enabled: Boolean(root.player && root.player.canGoPrevious) },
                         { icon: root.player && root.player.isPlaying ? "Ⅱ" : "▶",
-                            action: "toggle" },
-                        { icon: "›", action: "next" }
+                            action: "toggle",
+                            enabled: Boolean(root.player && root.player.canTogglePlaying) },
+                        { icon: "›", action: "next",
+                            enabled: Boolean(root.player && root.player.canGoNext) }
                     ]
-                    delegate: Text {
+                    delegate: Rectangle {
                         required property var modelData
-                        text: modelData.icon
-                        color: modelData.action === "toggle"
-                            ? Services.ShellConfig.accentColor
-                            : Services.ShellConfig.textPrimary
-                        font.pixelSize: modelData.action === "toggle" ? 19 : 17
+                        property bool hovered: false
+                        width: 30
+                        height: 28
+                        radius: 7
+                        color: hovered
+                            ? Services.ShellConfig.accentWithAlpha(0.15) : "transparent"
+                        opacity: modelData.enabled ? 1 : 0.4
+                        Text {
+                            anchors.centerIn: parent
+                            text: modelData.icon
+                            color: modelData.action === "toggle"
+                                ? Services.ShellConfig.accentColor
+                                : Services.ShellConfig.textPrimary
+                            font.pixelSize: modelData.action === "toggle" ? 19 : 17
+                        }
                         MouseArea {
                             anchors.fill: parent
-                            anchors.margins: -6
-                            enabled: Boolean(root.player)
+                            enabled: modelData.enabled
+                            hoverEnabled: true
+                            onEntered: parent.hovered = true
+                            onExited: parent.hovered = false
                             onClicked: {
                                 if (modelData.action === "previous")
                                     root.player.previous();

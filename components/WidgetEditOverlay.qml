@@ -16,11 +16,31 @@ Item {
     property bool gridVisible: true
     property string selectedWidgetId: ""
     property string selectedWidgetType: "dot-clock"
+    property int minimumWidgetWidth: 120
+    property int minimumWidgetHeight: 88
     property bool addMenuOpen: false
     property bool settingsPopoverOpen: false
     property bool verticalGuideActive: false
     property bool horizontalGuideActive: false
     property var workingWidgets: []
+    property Item mediaFrame: null
+    property Item calendarFrame: null
+
+    function updateInteractiveFrames() {
+        let m = null;
+        let c = null;
+        for (let i = 0; i < widgetRepeater.count; i++) {
+            const it = widgetRepeater.itemAt(i);
+            if (!it || !it.visible)
+                continue;
+            if (it.widgetData.type === "media" && !m)
+                m = it;
+            else if (it.widgetData.type === "calendar" && !c)
+                c = it;
+        }
+        mediaFrame = m;
+        calendarFrame = c;
+    }
 
     signal widgetListChanged(var widgetList)
     signal editFinished()
@@ -73,7 +93,6 @@ Item {
             y: Math.round((root.height - size.height) / 2),
             width: size.width,
             height: size.height,
-            scale: 1,
             backgroundOpacity: 0.92,
             visible: true,
             z: root.nextZIndex()
@@ -133,14 +152,15 @@ Item {
         }
         x = Math.max(0, Math.min(root.width - frame.width, x));
         y = Math.max(0, Math.min(root.height - frame.height, y));
-        frame.x = x;
-        frame.y = y;
+        frame.frameX = x;
+        frame.frameY = y;
         root.verticalGuideActive = false;
         root.horizontalGuideActive = false;
         root.updateWidget(frame.widgetData.id, {
             x: x,
             y: y,
-            scale: frame.scale
+            width: frame.width,
+            height: frame.height
         });
     }
 
@@ -216,12 +236,24 @@ Item {
         });
     }
 
-    function adjustScale(delta) {
+    function adjustSize(axis, delta) {
         if (!root.selectedWidget)
             return;
-        const scale = Math.max(0.5, Math.min(2.4,
-            Number(root.selectedWidget.scale || 1) + delta));
-        root.updateWidget(root.selectedWidgetId, { scale: scale });
+        const changes = {};
+        const dimension = axis === "width" ? "width" : "height";
+        const limit = axis === "width" ? root.width : root.height;
+        const minimum = axis === "width"
+            ? root.minimumWidgetWidth : root.minimumWidgetHeight;
+        const size = Math.max(Math.min(minimum, limit),
+            Math.min(limit, Number(root.selectedWidget[dimension]) + delta));
+        changes[dimension] = size;
+        changes.x = Math.min(root.width - size,
+            Number(root.selectedWidget.x) + (dimension === "width"
+                && delta < 0 ? -delta : 0));
+        changes.y = Math.min(root.height - size,
+            Number(root.selectedWidget.y) + (dimension === "height"
+                && delta < 0 ? -delta : 0));
+        root.updateWidget(root.selectedWidgetId, changes);
     }
 
     function adjustOpacity(delta) {
@@ -241,12 +273,6 @@ Item {
         });
     }
 
-    function scaleAtHandleStart(frame, index, dx, dy) {
-        return Math.max(0.5, Math.min(2.4,
-            frame.scaleAtResizeStart
-                + root.resizeDelta(index, dx, dy) / 220));
-    }
-
     function handleX(index, width) {
         switch (index) {
         case 0: case 6: case 7: return -5;
@@ -263,17 +289,37 @@ Item {
         }
     }
 
-    function resizeDelta(index, dx, dy) {
-        switch (index) {
-        case 0: return (-dx - dy) / 2;
-        case 1: return -dy;
-        case 2: return (dx - dy) / 2;
-        case 3: return dx;
-        case 4: return (dx + dy) / 2;
-        case 5: return dy;
-        case 6: return (-dx + dy) / 2;
-        default: return -dx;
-        }
+    function resizeFrame(frame, index, dx, dy) {
+        const start = frame.resizeStart;
+        if (!start)
+            return;
+        const minimumWidth = Math.min(root.minimumWidgetWidth, root.width);
+        const minimumHeight = Math.min(root.minimumWidgetHeight, root.height);
+        let left = start.x;
+        let right = start.x + start.width;
+        let top = start.y;
+        let bottom = start.y + start.height;
+        const movesLeft = index === 0 || index === 6 || index === 7;
+        const movesRight = index === 2 || index === 3 || index === 4;
+        const movesTop = index === 0 || index === 1 || index === 2;
+        const movesBottom = index === 4 || index === 5 || index === 6;
+
+        if (movesLeft)
+            left = Math.max(0, Math.min(right - minimumWidth, start.x + dx));
+        if (movesRight)
+            right = Math.min(root.width, Math.max(left + minimumWidth,
+                start.x + start.width + dx));
+        if (movesTop)
+            top = Math.max(0, Math.min(bottom - minimumHeight, start.y + dy));
+        if (movesBottom)
+            bottom = Math.min(root.height, Math.max(top + minimumHeight,
+                start.y + start.height + dy));
+
+        frame.frameX = left;
+        frame.frameY = top;
+        frame.frameWidth = Math.max(minimumWidth, right - left);
+        frame.frameHeight = Math.max(minimumHeight, bottom - top);
+        root.updateGuides(frame);
     }
 
     onActiveChanged: {
@@ -321,8 +367,6 @@ Item {
         case Qt.Key_Right: root.moveSelected(1, 0); break;
         case Qt.Key_Up: root.moveSelected(0, -1); break;
         case Qt.Key_Down: root.moveSelected(0, 1); break;
-        case Qt.Key_Plus: case Qt.Key_Equal: root.adjustScale(0.05); break;
-        case Qt.Key_Minus: root.adjustScale(-0.05); break;
         default: return;
         }
         event.accepted = true;
@@ -377,22 +421,41 @@ Item {
     }
 
     Repeater {
+        id: widgetRepeater
         model: root.displayWidgets
+        onCountChanged: Qt.callLater(root.updateInteractiveFrames)
 
         delegate: Item {
             id: widgetFrame
             required property var modelData
             required property int index
             property var widgetData: modelData
-            property real scaleAtResizeStart: 1
-            x: Number(widgetData.x || 0)
-            y: Number(widgetData.y || 0)
-            width: Number(widgetData.width || 280)
-            height: Number(widgetData.height || 160)
-            scale: Number(widgetData.scale || 1)
+            property real frameX: Number(widgetData.x || 0)
+            property real frameY: Number(widgetData.y || 0)
+            property real frameWidth: Math.max(root.minimumWidgetWidth,
+                Number(widgetData.width || 280))
+            property real frameHeight: Math.max(root.minimumWidgetHeight,
+                Number(widgetData.height || 160))
+            property var dragStart: null
+            property var resizeStart: null
+            x: frameX
+            y: frameY
+            width: frameWidth
+            height: frameHeight
             z: Number(widgetData.z || index + 1)
             visible: widgetData.visible !== false || root.active
             opacity: widgetData.visible === false ? 0.42 : 1
+
+            function syncFrame() {
+                frameX = Number(widgetData.x || 0);
+                frameY = Number(widgetData.y || 0);
+                frameWidth = Math.max(root.minimumWidgetWidth,
+                    Number(widgetData.width || 280));
+                frameHeight = Math.max(root.minimumWidgetHeight,
+                    Number(widgetData.height || 160));
+            }
+
+            onWidgetDataChanged: syncFrame()
 
             Rectangle {
                 id: widgetCard
@@ -431,16 +494,27 @@ Item {
             DragHandler {
                 id: widgetDrag
                 enabled: root.active
-                target: widgetFrame
+                target: null
                 onActiveChanged: {
                     if (active) {
                         root.selectedWidgetId = widgetFrame.widgetData.id;
                         root.forceActiveFocus();
+                        widgetFrame.dragStart = {
+                            x: widgetFrame.frameX,
+                            y: widgetFrame.frameY
+                        };
                     } else {
                         root.commitFrame(widgetFrame);
+                        widgetFrame.dragStart = null;
                     }
                 }
-                onTranslationChanged: root.updateGuides(widgetFrame)
+                onTranslationChanged: {
+                    if (!active || !widgetFrame.dragStart)
+                        return;
+                    widgetFrame.frameX = widgetFrame.dragStart.x + translation.x;
+                    widgetFrame.frameY = widgetFrame.dragStart.y + translation.y;
+                    root.updateGuides(widgetFrame);
+                }
             }
 
             Repeater {
@@ -466,19 +540,23 @@ Item {
                         target: null
                         onActiveChanged: {
                             if (active) {
-                                widgetFrame.scaleAtResizeStart = widgetFrame.scale;
                                 root.selectedWidgetId = widgetFrame.widgetData.id;
+                                widgetFrame.resizeStart = {
+                                    x: widgetFrame.frameX,
+                                    y: widgetFrame.frameY,
+                                    width: widgetFrame.frameWidth,
+                                    height: widgetFrame.frameHeight
+                                };
                             } else {
-                                root.updateWidget(widgetFrame.widgetData.id, {
-                                    scale: widgetFrame.scale
-                                });
+                                root.commitFrame(widgetFrame);
+                                widgetFrame.resizeStart = null;
                             }
                         }
                         onTranslationChanged: {
                             if (!active)
                                 return;
-                                            widgetFrame.scale = root.scaleAtHandleStart(widgetFrame,
-                                                index, translation.x, translation.y);
+                            root.resizeFrame(widgetFrame, index,
+                                translation.x, translation.y);
                         }
                     }
                 }
@@ -586,7 +664,7 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     text: "+"
-                    color: Services.ShellConfig.bgPrimary
+                    color: Services.ShellConfig.textOnAccent
                     font.pixelSize: 21
                     font.weight: Font.Bold
                 }
@@ -615,20 +693,24 @@ Item {
                     height: 32
                     anchors.verticalCenter: parent.verticalCenter
                     radius: 9
+                    readonly property color dangerColor: Services.ShellConfig.themePolarity === "light"
+                        ? "#d20f39" : "#f38ba8"
                     color: modelData.action === "remove"
-                        ? "#f38ba820" : (actionMouse.containsMouse
+                        ? Qt.rgba(dangerColor.r, dangerColor.g, dangerColor.b, 0.12)
+                        : (actionMouse.containsMouse
                             ? Services.ShellConfig.accentWithAlpha(0.16)
                             : Services.ShellConfig.bgCard)
                     border.width: 1
                     border.color: modelData.action === "remove"
-                        ? "#f38ba840" : Services.ShellConfig.borderSubtle
+                        ? Qt.rgba(dangerColor.r, dangerColor.g, dangerColor.b, 0.25)
+                        : Services.ShellConfig.borderSubtle
                     opacity: root.selectedWidget ? 1 : 0.42
 
                     Text {
                         anchors.centerIn: parent
                         text: modelData.icon
                         color: modelData.action === "remove"
-                            ? "#f38ba8" : Services.ShellConfig.textPrimary
+                            ? parent.dangerColor : Services.ShellConfig.textPrimary
                         font.family: "Symbols Nerd Font"
                         font.pixelSize: 14
                     }
@@ -723,7 +805,7 @@ Item {
                 Text {
                     anchors.centerIn: parent
                     text: "Hecho"
-                    color: Services.ShellConfig.bgPrimary
+                    color: Services.ShellConfig.textOnAccent
                     font.family: "Red Hat Text"
                     font.pixelSize: 10
                     font.weight: Font.Bold
@@ -792,7 +874,7 @@ Item {
     Rectangle {
         id: settingsPopover
         width: 300
-        height: 112
+        height: 122
         radius: 14
         color: Services.ShellConfig.bgPrimary
         border.width: 1
@@ -814,10 +896,10 @@ Item {
                 spacing: 6
 
                 Text {
-                    width: 92
+                    width: 70
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter
-                    text: "Escala"
+                    text: "Ancho"
                     color: Services.ShellConfig.textSecondary
                     font.family: "Red Hat Text"
                     font.pixelSize: 10
@@ -830,17 +912,15 @@ Item {
                     Text { anchors.centerIn: parent; text: "−"; color: Services.ShellConfig.textPrimary }
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: root.adjustScale(-0.05)
+                        onClicked: root.adjustSize("width", -16)
                     }
                 }
                 Text {
-                    width: 46
+                    width: 48
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter
                     horizontalAlignment: Text.AlignHCenter
-                    text: root.selectedWidget
-                        ? Math.round(Number(root.selectedWidget.scale === undefined
-                            ? 1 : root.selectedWidget.scale) * 100) + "%" : ""
+                    text: root.selectedWidget ? Math.round(root.selectedWidget.width) + " px" : ""
                     color: Services.ShellConfig.accentColor
                     font.family: "Red Hat Mono"
                     font.pixelSize: 9
@@ -853,7 +933,7 @@ Item {
                     Text { anchors.centerIn: parent; text: "+"; color: Services.ShellConfig.textPrimary }
                     MouseArea {
                         anchors.fill: parent
-                        onClicked: root.adjustScale(0.05)
+                        onClicked: root.adjustSize("width", 16)
                     }
                 }
                 Rectangle {
@@ -885,7 +965,56 @@ Item {
                 spacing: 6
 
                 Text {
-                    width: 92
+                    width: 70
+                    height: parent.height
+                    verticalAlignment: Text.AlignVCenter
+                    text: "Alto"
+                    color: Services.ShellConfig.textSecondary
+                    font.family: "Red Hat Text"
+                    font.pixelSize: 10
+                }
+                Rectangle {
+                    width: 30
+                    height: 26
+                    radius: 7
+                    color: Services.ShellConfig.bgCard
+                    Text { anchors.centerIn: parent; text: "−"; color: Services.ShellConfig.textPrimary }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.adjustSize("height", -16)
+                    }
+                }
+                Text {
+                    width: 48
+                    height: parent.height
+                    verticalAlignment: Text.AlignVCenter
+                    horizontalAlignment: Text.AlignHCenter
+                    text: root.selectedWidget
+                        ? Math.round(root.selectedWidget.height) + " px" : ""
+                    color: Services.ShellConfig.accentColor
+                    font.family: "Red Hat Mono"
+                    font.pixelSize: 9
+                }
+                Rectangle {
+                    width: 30
+                    height: 26
+                    radius: 7
+                    color: Services.ShellConfig.bgCard
+                    Text { anchors.centerIn: parent; text: "+"; color: Services.ShellConfig.textPrimary }
+                    MouseArea {
+                        anchors.fill: parent
+                        onClicked: root.adjustSize("height", 16)
+                    }
+                }
+            }
+
+            Row {
+                width: parent.width
+                height: 26
+                spacing: 6
+
+                Text {
+                    width: 70
                     height: parent.height
                     verticalAlignment: Text.AlignVCenter
                     text: "Fondo"
