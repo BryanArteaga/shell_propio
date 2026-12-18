@@ -1,6 +1,7 @@
 module services
 BluetoothService 1.0 BluetoothService.qml
 ClipboardService 1.0 ClipboardService.qml
+DaemonService 1.0 DaemonService.qml
 MediaService 1.0 MediaService.qml
 NotificationService 1.0 NotificationService.qml
 OsdService 1.0 OsdService.qml

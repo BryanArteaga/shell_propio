@@ -4,6 +4,10 @@ import Quickshell.Io
 Item {
     id: root
 
+    property var daemonService: null
+    readonly property bool useDaemon: root.daemonService !== null
+        && root.daemonService.connected
+        && root.daemonService.metricsReady
     property int refreshInterval: 2000
     property real cpuPercent: 0
     property real memoryUsedMb: 0
@@ -89,7 +93,7 @@ Item {
 
     Process {
         id: metricsQuery
-        running: true
+        running: !root.useDaemon
         command: [
             "sh", "-c",
             "cpu=$(awk '/^cpu / {total=0; for(i=2;i<=9;i++) total+=$i; idle=$5+$6; printf \"%.0f %.0f\", total, idle; exit}' /proc/stat); " +
@@ -122,9 +126,37 @@ Item {
         }
     }
 
+    function syncFromDaemon() {
+        if (!root.useDaemon)
+            return;
+        root.cpuPercent = root.daemonService.cpuPercent;
+        root.memoryUsedMb = root.daemonService.memoryUsedMb;
+        root.memoryTotalMb = root.daemonService.memoryTotalMb;
+        root.temperatureC = root.daemonService.temperatureC;
+        root.batteryName = root.daemonService.batteryName;
+        root.batteryPresent = root.daemonService.batteryPresent;
+        root.batteryPercent = root.daemonService.batteryPercent;
+        root.batteryStatus = root.daemonService.batteryStatus;
+        root.batteryPowerW = root.daemonService.batteryPowerW;
+        root.diskUsedGb = root.daemonService.diskUsedGb;
+        root.diskTotalGb = root.daemonService.diskTotalGb;
+        root.uptime = root.daemonService.uptime;
+        root.ready = true;
+    }
+
+    Connections {
+        target: root.daemonService
+        function onConnectedChanged() { root.syncFromDaemon(); }
+        function onMetricsReadyChanged() { root.syncFromDaemon(); }
+        function onCpuPercentChanged() { root.syncFromDaemon(); }
+        function onBatteryPercentChanged() { root.syncFromDaemon(); }
+        function onBatteryStatusChanged() { root.syncFromDaemon(); }
+        function onUptimeChanged() { root.syncFromDaemon(); }
+    }
+
     Timer {
         interval: Math.max(1000, Math.min(5000, root.refreshInterval))
-        running: true
+        running: !root.useDaemon
         repeat: true
         onTriggered: {
             if (!metricsQuery.running)

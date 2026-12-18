@@ -1,8 +1,11 @@
+//@ pragma UseQApplication
 import QtQuick
 import QtQuick.Effects
+import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import Quickshell.Networking
+import Quickshell.Services.SystemTray as Sni
 import Quickshell.Wayland
 
 import "components"
@@ -13,6 +16,9 @@ ShellRoot {
     id: root
 
     property string activeOverlay: ""
+    property int popoverCloseRequest: 0
+    property int launcherToggleRequest: 0
+    property string launcherTargetScreen: ""
     property bool desktopWidgetsEditMode: false
     property int openWindowCount: 0
     property var niriWindows: []
@@ -34,6 +40,44 @@ ShellRoot {
 
     function toggleOverlay(name) {
         root.activeOverlay = root.activeOverlay === name ? "" : name;
+    }
+
+    function adjustVolumePercent(delta) {
+        const limit = Number(root.shellConfig.getSetting("volumeLimit"));
+        if (daemonService.sendCommand({ cmd: "adjust_volume", delta: delta, limit: limit }))
+            return;
+        if (root.systemTrayRef) {
+            root.systemTrayRef.adjustVolume(delta / 100);
+            return;
+        }
+        console.warn("Shell IPC: audio controls are not ready");
+    }
+
+    function toggleSystemMute(microphone) {
+        const command = microphone ? "toggle_mic_mute" : "toggle_mute";
+        if (daemonService.sendCommand({ cmd: command }))
+            return;
+        if (root.systemTrayRef) {
+            if (microphone)
+                root.systemTrayRef.toggleMicMute();
+            else
+                root.systemTrayRef.toggleMute();
+            return;
+        }
+        console.warn("Shell IPC: audio controls are not ready");
+    }
+
+    function adjustBrightnessPercent(delta) {
+        if (root.systemTrayRef) {
+            root.systemTrayRef.adjustBrightness(delta);
+            return;
+        }
+        console.warn("Shell IPC: brightness controls are not ready");
+    }
+
+    function requestLauncher(screenName) {
+        root.launcherTargetScreen = screenName;
+        root.launcherToggleRequest++;
     }
 
     function updateNiriWindowCount(payload) {
@@ -63,16 +107,61 @@ ShellRoot {
         }
     }
 
-    function hasWindowsOnOutput(outputName) {
-        const workspace = root.niriWorkspaces.find(item =>
-            item.output === outputName && item.is_active);
-        if (!workspace)
-            return root.niriWindows.length > 0;
-        return root.niriWindows.some(window =>
-            window.workspace_id === workspace.id
-                || (window.workspace_id === null && window.is_focused
-                    && workspace.is_focused));
+    property bool pendingNiriRefresh: false
+
+    function refreshNiriState() {
+        if (initialWindowsQuery.running || initialWorkspacesQuery.running) {
+            root.pendingNiriRefresh = true;
+            return;
+        }
+        root.pendingNiriRefresh = false;
+        initialWindowsQuery.running = true;
+        initialWorkspacesQuery.running = true;
     }
+
+    function processNiriEvent(event) {
+        if (event.WindowsChanged && Array.isArray(event.WindowsChanged.windows)) {
+            root.updateNiriWindowCount(JSON.stringify(event.WindowsChanged.windows));
+        } else if (event.WorkspacesChanged
+                && Array.isArray(event.WorkspacesChanged.workspaces)) {
+            root.updateNiriWorkspaces(
+                JSON.stringify(event.WorkspacesChanged.workspaces));
+        } else if (event.WorkspaceActivated) {
+            const aid = event.WorkspaceActivated.id;
+            const isFocused = event.WorkspaceActivated.focused === true;
+            let out = "";
+            for (let i = 0; i < root.niriWorkspaces.length; i++) {
+                if (root.niriWorkspaces[i].id === aid) {
+                    out = root.niriWorkspaces[i].output || "";
+                    break;
+                }
+            }
+            if (out === "" && root.niriWorkspaces.length > 0) {
+                root.refreshNiriState();
+                return;
+            }
+            root.niriWorkspaces = root.niriWorkspaces.map(w => {
+                const c = Object.assign({}, w);
+                if (c.output === out)
+                    c.is_active = (c.id === aid);
+                if (isFocused)
+                    c.is_focused = (c.id === aid);
+                return c;
+            });
+        } else if (event.OverviewOpenedOrClosed) {
+            root.overviewOpen = Boolean(event.OverviewOpenedOrClosed.is_open);
+        } else if (event.WindowOpenedOrChanged || event.WindowClosed) {
+            root.refreshNiriState();
+        }
+    }
+
+    readonly property var focusedWorkspace: root.niriWorkspaces.find(workspace =>
+        workspace.is_focused) || null
+    readonly property var focusedWsId: root.focusedWorkspace
+        ? root.focusedWorkspace.id : null
+    readonly property bool hasWindowsInActiveWs: root.focusedWsId !== null
+        && root.niriWindows.some(window =>
+            window.workspace_id === root.focusedWsId)
 
     function handleSettingsAction(action) {
         switch (action) {
@@ -135,6 +224,93 @@ ShellRoot {
         }
     }
 
+    IpcHandler {
+        target: "apps"
+        function toggle(): void {
+            const primaryScreen = Quickshell.screens.length > 0
+                ? Quickshell.screens[0].name : "";
+            root.requestLauncher(primaryScreen);
+        }
+    }
+
+    IpcHandler {
+        target: "power"
+        function toggle(): void {
+            root.toggleOverlay("power");
+        }
+    }
+
+    IpcHandler {
+        target: "clipboard"
+        function toggle(): void {
+            root.toggleOverlay("clipboard");
+        }
+    }
+
+    IpcHandler {
+        target: "wallpaper"
+        function toggle(): void {
+            root.toggleOverlay("wallpaper");
+        }
+        function next(): void {
+            wallpaperService.next();
+        }
+        function previous(): void {
+            wallpaperService.prev();
+        }
+    }
+
+    IpcHandler {
+        target: "osd"
+        function showCapsLock(enabled: bool): void {
+            osdService.showCapsLock(enabled);
+        }
+        function showCamera(enabled: bool): void {
+            osdService.showCamera(enabled);
+        }
+        function showTouchpad(enabled: bool): void {
+            osdService.showTouchpad(enabled);
+        }
+        function toggleTouchpad(): void {
+            osdService.toggleTouchpad();
+        }
+    }
+
+    IpcHandler {
+        target: "audio"
+        function volumeUp(): void {
+            root.adjustVolumePercent(5);
+        }
+        function volumeDown(): void {
+            root.adjustVolumePercent(-5);
+        }
+        function mute(): void {
+            root.toggleSystemMute(false);
+        }
+        function micMute(): void {
+            root.toggleSystemMute(true);
+        }
+    }
+
+    IpcHandler {
+        target: "brightness"
+        function up(): void {
+            root.adjustBrightnessPercent(5);
+        }
+        function down(): void {
+            root.adjustBrightnessPercent(-5);
+        }
+    }
+
+    IpcHandler {
+        target: "popovers"
+        function close(): void {
+            root.popoverCloseRequest++;
+            if (root.systemTrayRef)
+                root.systemTrayRef.closePopovers();
+        }
+    }
+
     Timer {
         id: shutdownTimer
         interval: Math.max(1, Services.ShellConfig.animationDuration(450))
@@ -147,48 +323,42 @@ ShellRoot {
 
     Process {
         id: initialWindowsQuery
-        command: ["niri", "msg", "-j", "windows"]
-        running: true
+        command: ["niri", "msg", "--json", "windows"]
+        running: !daemonService.connected
         stdout: StdioCollector {
             onStreamFinished: root.updateNiriWindowCount(text)
         }
         onExited: (exitCode, exitStatus) => {
             if (exitCode !== 0)
                 console.warn("Bar: Niri window query failed with exit code", exitCode);
+            if (root.pendingNiriRefresh && !initialWorkspacesQuery.running)
+                root.refreshNiriState();
         }
     }
 
     Process {
         id: initialWorkspacesQuery
-        command: ["niri", "msg", "-j", "workspaces"]
-        running: true
+        command: ["niri", "msg", "--json", "workspaces"]
+        running: !daemonService.connected
         stdout: StdioCollector {
             onStreamFinished: root.updateNiriWorkspaces(text)
         }
         onExited: (exitCode, exitStatus) => {
             if (exitCode !== 0)
                 console.warn("Bar: Niri workspace query failed with exit code", exitCode);
+            if (root.pendingNiriRefresh && !initialWindowsQuery.running)
+                root.refreshNiriState();
         }
     }
 
     Process {
         id: niriWindowEvents
-        command: ["niri", "msg", "-j", "event-stream"]
-        running: true
+        command: ["niri", "msg", "--json", "event-stream"]
+        running: !daemonService.connected
         stdout: SplitParser {
             onRead: line => {
                 try {
-                    const event = JSON.parse(line);
-                    if (event.WindowsChanged
-                            && Array.isArray(event.WindowsChanged.windows)) {
-                        root.updateNiriWindowCount(JSON.stringify(event.WindowsChanged.windows));
-                    } else if (event.WorkspacesChanged
-                            && Array.isArray(event.WorkspacesChanged.workspaces)) {
-                        root.updateNiriWorkspaces(
-                            JSON.stringify(event.WorkspacesChanged.workspaces));
-                    } else if (event.OverviewOpenedOrClosed) {
-                        root.overviewOpen = Boolean(event.OverviewOpenedOrClosed.is_open);
-                    }
+                    root.processNiriEvent(JSON.parse(line));
                 } catch (error) {
                     console.warn("Bar: could not parse Niri window event:", error);
                 }
@@ -206,9 +376,10 @@ ShellRoot {
         interval: 1500
         repeat: false
         onTriggered: {
-            initialWindowsQuery.running = true;
-            initialWorkspacesQuery.running = true;
-            niriWindowEvents.running = true;
+            if (!daemonService.connected) {
+                root.refreshNiriState();
+                niriWindowEvents.running = true;
+            }
         }
     }
 
@@ -223,8 +394,40 @@ ShellRoot {
         }
     }
 
+    Services.DaemonService {
+        id: daemonService
+        onNiriWorkspacesUpdated: workspaces => {
+            root.niriWorkspaces = workspaces;
+            root.workspacesReady = true;
+            root.windowListReady = root.windowsReady && root.workspacesReady;
+        }
+        onNiriWindowsUpdated: windows => {
+            root.niriWindows = windows;
+            root.windowsReady = true;
+            root.windowListReady = root.windowsReady && root.workspacesReady;
+        }
+        onOverviewOpenChanged: root.overviewOpen = overviewOpen
+        onConnectedChanged: {
+            if (connected) {
+                if (workspacesReady) {
+                    root.niriWorkspaces = niriWorkspaces;
+                    root.workspacesReady = true;
+                }
+                if (windowsReady) {
+                    root.niriWindows = niriWindows;
+                    root.windowsReady = true;
+                }
+                root.windowListReady = root.windowsReady && root.workspacesReady;
+                root.overviewOpen = overviewOpen;
+            } else {
+                root.refreshNiriState();
+            }
+        }
+    }
+
     Services.OsdService {
         id: osdService
+        daemonService: daemonService
         enabled: Boolean(root.shellConfig.getSetting("osdEnabled"))
         timeoutMs: Number(root.shellConfig.getSetting("osdTimeout"))
         maxVolume: Number(root.shellConfig.getSetting("volumeLimit"))
@@ -236,6 +439,7 @@ ShellRoot {
 
     Services.SystemMetrics {
         id: systemMetrics
+        daemonService: daemonService
         refreshInterval: Number(root.shellConfig.getSetting("systemMetricsInterval"))
     }
 
@@ -383,8 +587,8 @@ ShellRoot {
 
     AppLauncher {
         shellConfig: root.shellConfig
-        active: root.activeOverlay === "apps"
-        onToggleRequested: root.toggleOverlay("apps")
+        active: root.activeOverlay === "apps-legacy"
+        onToggleRequested: root.toggleOverlay("apps-legacy")
         onCloseRequested: root.activeOverlay = ""
         onSettingsRequested: root.toggleOverlay("settings")
     }
@@ -514,29 +718,118 @@ ShellRoot {
             PanelWindow {
                 id: barWindow
                 property bool notchExpanded: false
+                property bool launcherMode: false
                 property bool smartHoverActive: false
-                readonly property int compactNotchWidth: Math.max(84, mediaClock.implicitWidth + 76)
+                property bool trayMenuOpen: false
+                property var activeTrayMenu: null
+                readonly property var trayEntries: (Sni.SystemTray.items.values || [])
+                    .filter(item => !(String(item.id || "") + " "
+                        + String(item.title || "")).toLowerCase().includes("ibus"))
+                readonly property var screenActiveWs: root.niriWorkspaces.find(w =>
+                    w.output === screenScope.modelData.name && w.is_active) || null
+                readonly property bool hasWindowsInScreenWs: {
+                    if (screenActiveWs === null)
+                        return false;
+                    if (screenActiveWs.active_window_id !== undefined)
+                        return screenActiveWs.active_window_id !== null;
+                    return root.niriWindows.some(w =>
+                        w.workspace_id === screenActiveWs.id);
+                }
+                readonly property bool workspaceOccupancyReady: root.workspacesReady
+                    && screenActiveWs !== null
+                    && (screenActiveWs.active_window_id !== undefined
+                        || root.windowsReady)
                 readonly property bool shouldBeVisible: {
                     const behavior = root.shellConfig.getSetting("barBehavior");
                     if (behavior === "show")
                         return true;
                     if (behavior === "hidden")
                         return false;
-                    return root.overviewOpen || !root.windowListReady
-                        || !root.hasWindowsOnOutput(screenScope.modelData.name)
+                    return !workspaceOccupancyReady || !hasWindowsInScreenWs
                         || smartHoverActive;
                 }
                 screen: screenScope.modelData
                 visible: root.shellConfig.getSetting("barBehavior") !== "hidden"
+                onShouldBeVisibleChanged: {
+                    if (!shouldBeVisible) {
+                        barWindow.notchExpanded = false;
+                        barWindow.closeTrayMenu();
+                        if (systemTrayModule)
+                            systemTrayModule.closePopovers();
+                    } else if (root.shellConfig.getSetting("barBehavior") === "smart"
+                            && barWindow.workspaceOccupancyReady
+                            && barWindow.hasWindowsInScreenWs
+                            && !root.overviewOpen) {
+                        smartBarHideTimer.restart();
+                    }
+                }
+
+                function closeTrayMenu() {
+                    if (barWindow.activeTrayMenu)
+                        barWindow.activeTrayMenu.close();
+                    barWindow.activeTrayMenu = null;
+                    barWindow.trayMenuOpen = false;
+                }
+
+                function closeBarPopovers() {
+                    barWindow.notchExpanded = false;
+                    barWindow.launcherMode = false;
+                    backgroundAppsPill.expanded = false;
+                    barWindow.closeTrayMenu();
+                    notificationCenter.open = false;
+                    systemTrayModule.closePopovers();
+                }
 
                 function openNotch(tabIndex) {
                     root.activeOverlay = "";
+                    barWindow.launcherMode = false;
                     notificationCenter.open = false;
+                    backgroundAppsPill.expanded = false;
+                    barWindow.closeTrayMenu();
                     systemTrayModule.closePopovers();
                     const defaultTab = root.shellConfig.getSetting("notchDefaultTab");
                     notchContent.currentTab = tabIndex >= 0 ? tabIndex
                         : (defaultTab === "media" ? 1 : (defaultTab === "system" ? 2 : 0));
                     barWindow.notchExpanded = true;
+                }
+
+                function openAppsNotch() {
+                    root.activeOverlay = "";
+                    notificationCenter.open = false;
+                    backgroundAppsPill.expanded = false;
+                    barWindow.closeTrayMenu();
+                    systemTrayModule.closePopovers();
+                    barWindow.launcherMode = true;
+                    barWindow.notchExpanded = true;
+                }
+
+                Connections {
+                    target: root
+                    function onLauncherToggleRequestChanged() {
+                        if (root.launcherTargetScreen !== screenScope.modelData.name)
+                            return;
+                        if (barWindow.notchExpanded && barWindow.launcherMode) {
+                            barWindow.notchExpanded = false;
+                            smartBarHideTimer.restart();
+                        } else {
+                            barWindow.smartHoverActive = true;
+                            barWindow.openAppsNotch();
+                        }
+                    }
+                }
+
+                onNotchExpandedChanged: {
+                    if (barWindow.notchExpanded) {
+                        notificationCenter.open = false;
+                        backgroundAppsPill.expanded = false;
+                        barWindow.closeTrayMenu();
+                        systemTrayModule.closePopovers();
+                    } else if (root.shellConfig.getSetting("barBehavior") === "smart") {
+                        barWindow.launcherMode = false;
+                        smartBarHideTimer.restart();
+                    } else {
+                        barWindow.launcherMode = false;
+                    }
                 }
 
                 function updateSmartHover(hovered) {
@@ -552,11 +845,18 @@ ShellRoot {
 
                 Timer {
                     id: smartBarHideTimer
-                    interval: 300
+                    interval: 400
                     repeat: false
                     onTriggered: {
-                        if (!edgeRevealHover.hovered && !leftBarHover.hovered
-                                && !notchBarHover.hovered && !rightBarHover.hovered)
+                        if (!leftBarHover.hovered && !notchBarHover.hovered
+                                && !rightBarHover.hovered
+                                && !backgroundAppsPill.hovered
+                                && !barWindow.trayMenuOpen
+                                && !barWindow.notchExpanded
+                                && !systemTrayModule.wifiMenuOpen
+                                && !systemTrayModule.bluetoothMenuOpen
+                                && !systemTrayModule.batteryMenuOpen
+                                && !systemTrayModule.audioMenuOpen)
                             barWindow.smartHoverActive = false;
                     }
                 }
@@ -571,13 +871,15 @@ ShellRoot {
                 // Extra vertical height provides room for subtle MultiEffect drop shadows
                 implicitHeight: 288
                 exclusiveZone: root.shellConfig.getSetting("reserveBarSpace")
-                    && root.shellConfig.getSetting("barBehavior") !== "hidden"
+                    && root.shellConfig.getSetting("barBehavior") === "show"
                     ? Number(root.shellConfig.getSetting("barHeight")) : 0
                 color: "transparent"
 
                 WlrLayershell.namespace: "shell-propio-bar"
                 WlrLayershell.layer: WlrLayer.Top
-                WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+                WlrLayershell.keyboardFocus: barWindow.notchExpanded
+                    && barWindow.launcherMode
+                    ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
                 Connections {
                     target: root
@@ -585,13 +887,25 @@ ShellRoot {
                         if (root.activeOverlay === "")
                             return;
                         barWindow.notchExpanded = false;
+                        backgroundAppsPill.expanded = false;
+                        barWindow.closeTrayMenu();
                         notificationCenter.open = false;
                         systemTrayModule.closePopovers();
                     }
+                    function onPopoverCloseRequestChanged() {
+                        barWindow.closeBarPopovers();
+                    }
+                    function onOverviewOpenChanged() {
+                        if (!root.overviewOpen
+                                || root.shellConfig.getSetting("barBehavior") !== "smart")
+                            return;
+                        barWindow.smartHoverActive = false;
+                        barWindow.closeBarPopovers();
+                    }
                 }
 
-                // Only the pills and notch accept pointer input; gaps & shadow area pass clicks through
-                mask: barWindow.shouldBeVisible && root.bootStarted
+                // Stable input region covering the top/bottom bar strip (and expanded notch when open)
+                mask: barWindow.shouldBeVisible
                     ? barInputRegion : emptyBarInputRegion
 
                 Region {
@@ -601,75 +915,15 @@ ShellRoot {
                 Region {
                     id: barInputRegion
                     Region {
-                        item: launcherPill
-                        radius: 14
+                        x: 0
+                        y: root.shellConfig.getSetting("barPosition") === "bottom"
+                            ? Math.max(0, barWindow.height - Number(root.shellConfig.getSetting("barHeight")) - 8)
+                            : 0
+                        width: barWindow.width
+                        height: Number(root.shellConfig.getSetting("barHeight")) + 8
                     }
                     Region {
-                        item: workspacesPill
-                        radius: 14
-                    }
-                    Region {
-                        item: notchContainer
-                        Region {
-                            x: 0
-                            y: 0
-                            width: 15
-                            height: 15
-                            intersection: Intersection.Subtract
-                        }
-                        Region {
-                            x: notchContainer.width - 15
-                            y: 0
-                            width: 15
-                            height: 15
-                            intersection: Intersection.Subtract
-                        }
-                        Region {
-                            x: 0
-                            y: notchContainer.height - 15
-                            width: 15
-                            height: 15
-                            intersection: Intersection.Subtract
-                        }
-                        Region {
-                            x: notchContainer.width - 15
-                            y: notchContainer.height - 15
-                            width: 15
-                            height: 15
-                            intersection: Intersection.Subtract
-                        }
-                    }
-                    Region {
-                        item: notificationCenter.inputItem
-                        radius: 14
-                    }
-                    Region {
-                        item: systemTrayModule.keyboardInputItem
-                        radius: 14
-                    }
-                    Region {
-                        item: systemTrayModule.brightnessInputItem
-                        radius: 14
-                    }
-                    Region {
-                        item: systemTrayModule.volumeInputItem
-                        radius: 14
-                    }
-                    Region {
-                        item: systemTrayModule.wifiInputItem
-                        radius: 14
-                    }
-                    Region {
-                        item: systemTrayModule.bluetoothInputItem
-                        radius: 14
-                    }
-                    Region {
-                        item: systemTrayModule.powerInputItem
-                        radius: 14
-                    }
-                    Region {
-                        item: settingsPill
-                        radius: 14
+                        item: barWindow.notchExpanded ? notchContainer : null
                     }
                 }
 
@@ -680,20 +934,26 @@ ShellRoot {
                     opacity: root.bootStarted && !root.shuttingDown
                         && barWindow.shouldBeVisible ? 1 : 0
                     transform: Translate {
+                        readonly property int dirSign: root.shellConfig.getSetting("barPosition") === "bottom" ? 1 : -1
                         y: root.bootStarted
-                            ? (root.shuttingDown ? -42 : 0) : -42
+                            ? (root.shuttingDown ? 42 * dirSign
+                                : (barWindow.shouldBeVisible ? 0 : 28 * dirSign)) : 42 * dirSign
                         Behavior on y {
                             NumberAnimation {
-                                duration: Services.ShellConfig.animationDuration(420)
-                                easing.type: Easing.OutExpo
+                                duration: barWindow.shouldBeVisible
+                                    ? Services.ShellConfig.animationDuration(200)
+                                    : Services.ShellConfig.animationDuration(150)
+                                easing.type: barWindow.shouldBeVisible
+                                    ? Easing.OutCubic : Easing.InCubic
                             }
                         }
                     }
                     Behavior on opacity {
                         NumberAnimation {
-                            duration: Services.ShellConfig.animationDuration(
-                                root.bootStarted ? 180 : 420)
-                            easing.type: root.bootStarted ? Easing.OutCubic : Easing.OutExpo
+                            duration: barWindow.shouldBeVisible
+                                ? Services.ShellConfig.animationDuration(200)
+                                : Services.ShellConfig.animationDuration(150)
+                            easing.type: Easing.OutCubic
                         }
                     }
                     anchors {
@@ -758,7 +1018,7 @@ ShellRoot {
                             anchors.fill: parent
                             hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.toggleOverlay("apps")
+                            onClicked: root.requestLauncher(screenScope.modelData.name)
                         }
                     }
 
@@ -775,20 +1035,26 @@ ShellRoot {
                     opacity: root.bootStarted && !root.shuttingDown
                         && barWindow.shouldBeVisible ? 1 : 0
                     transform: Translate {
+                        readonly property int dirSign: root.shellConfig.getSetting("barPosition") === "bottom" ? 1 : -1
                         y: root.bootStarted
-                            ? (root.shuttingDown ? -42 : 0) : -42
+                            ? (root.shuttingDown ? 42 * dirSign
+                                : (barWindow.shouldBeVisible ? 0 : 28 * dirSign)) : 42 * dirSign
                         Behavior on y {
                             NumberAnimation {
-                                    duration: Services.ShellConfig.animationDuration(420)
-                                easing.type: Easing.OutExpo
+                                duration: barWindow.shouldBeVisible
+                                    ? Services.ShellConfig.animationDuration(200)
+                                    : Services.ShellConfig.animationDuration(150)
+                                easing.type: barWindow.shouldBeVisible
+                                    ? Easing.OutCubic : Easing.InCubic
                             }
                         }
                     }
                     Behavior on opacity {
                         NumberAnimation {
-                            duration: Services.ShellConfig.animationDuration(
-                                root.bootStarted ? 180 : 420)
-                            easing.type: root.bootStarted ? Easing.OutCubic : Easing.OutExpo
+                            duration: barWindow.shouldBeVisible
+                                ? Services.ShellConfig.animationDuration(200)
+                                : Services.ShellConfig.animationDuration(150)
+                            easing.type: Easing.OutCubic
                         }
                     }
                     anchors {
@@ -798,19 +1064,21 @@ ShellRoot {
                             ? parent.bottom : undefined
                         horizontalCenter: parent.horizontalCenter
                     }
-                    width: barWindow.notchExpanded ? 600 : barWindow.compactNotchWidth
+                    implicitWidth: barWindow.notchExpanded ? 600
+                        : Math.max(195, mediaClock.implicitWidth + 15 * 4 + 16)
+                    width: implicitWidth
                     height: barWindow.notchExpanded ? 280
                         : Number(root.shellConfig.getSetting("barHeight"))
-                    Behavior on width {
+                    Behavior on implicitWidth {
                         NumberAnimation {
-                            duration: Services.ShellConfig.animationDuration(240)
-                            easing.type: Easing.OutCubic
+                            duration: Services.ShellConfig.animationDuration(220)
+                            easing.type: Easing.OutQuart
                         }
                     }
                     Behavior on height {
                         NumberAnimation {
-                            duration: Services.ShellConfig.animationDuration(240)
-                            easing.type: Easing.OutCubic
+                            duration: Services.ShellConfig.animationDuration(220)
+                            easing.type: Easing.OutQuart
                         }
                     }
 
@@ -843,20 +1111,20 @@ ShellRoot {
                         interval: Number(root.shellConfig.getSetting("notchCloseDelay"))
                         repeat: false
                         onTriggered: {
-                            if (!notchHover.hovered)
+                            if (!notchHover.hovered && !notchExpandedHover.hovered)
                                 barWindow.notchExpanded = false;
                         }
                     }
 
                     NotchShape {
-                        id: compactNotchShape
-                        anchors.centerIn: parent
-                        notchHeight: Number(root.shellConfig.getSetting("barHeight"))
+                        id: notchShape
+                        anchors.fill: parent
+                        notchHeight: parent.height
+                        fixedWidth: parent.width
                         curveRadius: 15
                         fillColor: Services.ShellConfig.bgPrimary
-                        contentWidth: mediaClock.implicitWidth
                         horizontalPadding: 8
-                        visible: !barWindow.notchExpanded
+                        inverted: root.shellConfig.getSetting("barPosition") === "bottom"
                     }
 
                     MediaClock {
@@ -864,47 +1132,36 @@ ShellRoot {
                         mediaService: mprisService
                         clockVisible: Boolean(root.shellConfig.getSetting("showClock"))
                         compactMediaVisible: Boolean(root.shellConfig.getSetting("showCompactMedia"))
-                        anchors {
-                            horizontalCenter: parent.horizontalCenter
-                            top: parent.top
+                        anchors.fill: parent
+                        clip: true
+                        opacity: barWindow.notchExpanded ? 0 : 1
+                        visible: opacity > 0.01
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: Services.ShellConfig.animationDuration(140)
+                                easing.type: Easing.OutCubic
+                            }
                         }
-                        visible: !barWindow.notchExpanded
-                            && Boolean(root.shellConfig.getSetting("showCompactMedia"))
                         onDashboardRequested: barWindow.openNotch(0)
                         onMediaRequested: barWindow.openNotch(1)
                     }
 
                     Item {
                         id: notchExpandedSurface
-                        width: 600
-                        height: 280
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        anchors.top: root.shellConfig.getSetting("barPosition") === "top"
-                            ? parent.top : undefined
-                        anchors.bottom: root.shellConfig.getSetting("barPosition") === "bottom"
-                            ? parent.bottom : undefined
-                        visible: opacity > 0.01
+                        anchors.fill: parent
+                        clip: true
+                        enabled: barWindow.notchExpanded
+                        visible: barWindow.notchExpanded || opacity > 0.01
                         opacity: barWindow.notchExpanded ? 1 : 0
-                        layer.enabled: true
-                        layer.smooth: true
-                        layer.textureSize: Qt.size(600, 280)
-                        transform: Translate {
-                            y: barWindow.notchExpanded ? 0 : -16
-                            Behavior on y {
-                                NumberAnimation {
-                                    duration: 180
-                                    easing.type: Easing.OutCubic
-                                }
-                            }
-                        }
                         Behavior on opacity {
                             NumberAnimation {
-                                duration: 180
+                                duration: Services.ShellConfig.animationDuration(150)
                                 easing.type: Easing.OutCubic
                             }
                         }
 
                         HoverHandler {
+                            id: notchExpandedHover
                             onHoveredChanged: {
                                 if (!hovered) {
                                     notchCloseTimer.restart();
@@ -914,21 +1171,44 @@ ShellRoot {
                             }
                         }
 
-                        NotchShape {
-                            id: notchShape
-                            anchors.fill: parent
-                            notchHeight: 280
-                            fixedWidth: 600
-                            curveRadius: 15
-                            fillColor: Services.ShellConfig.bgPrimary
-                        }
-
                         NotchContent {
                             id: notchContent
-                            anchors.fill: parent
+                            visible: !barWindow.launcherMode || opacity > 0.01
+                            opacity: barWindow.launcherMode ? 0 : 1
+                            width: 600
+                            height: 280
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            anchors.top: root.shellConfig.getSetting("barPosition") === "top"
+                                ? parent.top : undefined
+                            anchors.bottom: root.shellConfig.getSetting("barPosition") === "bottom"
+                                ? parent.bottom : undefined
                             mediaService: mprisService
                             systemMetrics: root.systemMetricsRef
                             showProgress: Boolean(root.shellConfig.getSetting("notchShowProgress"))
+                            Behavior on opacity {
+                                NumberAnimation { duration: 140 }
+                            }
+                        }
+
+                        NotchAppsView {
+                            anchors.fill: parent
+                            anchors.leftMargin: 28
+                            anchors.rightMargin: 28
+                            anchors.topMargin: 8
+                            anchors.bottomMargin: 18
+                            shellConfig: root.shellConfig
+                            active: barWindow.notchExpanded && barWindow.launcherMode
+                            opacity: active ? 1 : 0
+                            visible: opacity > 0.01
+                            enabled: active
+                            onCloseRequested: {
+                                barWindow.launcherMode = false;
+                                barWindow.notchExpanded = false;
+                            }
+                            onSettingsRequested: root.toggleOverlay("settings")
+                            Behavior on opacity {
+                                NumberAnimation { duration: 140 }
+                            }
                         }
                     }
 
@@ -966,20 +1246,26 @@ ShellRoot {
                     opacity: root.bootStarted && !root.shuttingDown
                         && barWindow.shouldBeVisible ? 1 : 0
                     transform: Translate {
+                        readonly property int dirSign: root.shellConfig.getSetting("barPosition") === "bottom" ? 1 : -1
                         y: root.bootStarted
-                            ? (root.shuttingDown ? -42 : 0) : -42
+                            ? (root.shuttingDown ? 42 * dirSign
+                                : (barWindow.shouldBeVisible ? 0 : 28 * dirSign)) : 42 * dirSign
                         Behavior on y {
                             NumberAnimation {
-                                    duration: Services.ShellConfig.animationDuration(420)
-                                easing.type: Easing.OutExpo
+                                duration: barWindow.shouldBeVisible
+                                    ? Services.ShellConfig.animationDuration(200)
+                                    : Services.ShellConfig.animationDuration(150)
+                                easing.type: barWindow.shouldBeVisible
+                                    ? Easing.OutCubic : Easing.InCubic
                             }
                         }
                     }
                     Behavior on opacity {
                         NumberAnimation {
-                            duration: Services.ShellConfig.animationDuration(
-                                root.bootStarted ? 180 : 420)
-                            easing.type: root.bootStarted ? Easing.OutCubic : Easing.OutExpo
+                            duration: barWindow.shouldBeVisible
+                                ? Services.ShellConfig.animationDuration(200)
+                                : Services.ShellConfig.animationDuration(150)
+                            easing.type: Easing.OutCubic
                         }
                     }
                     anchors {
@@ -1005,8 +1291,197 @@ ShellRoot {
                         visible: Boolean(root.shellConfig.getSetting("showNotifications"))
                         onOpenChanged: {
                             if (open) {
+                                backgroundAppsPill.expanded = false;
+                                barWindow.closeTrayMenu();
                                 systemTrayModule.closePopovers();
                                 barWindow.notchExpanded = false;
+                            }
+                        }
+                    }
+
+                    Item {
+                        id: backgroundAppsPill
+                        property bool expanded: false
+                        readonly property bool hovered: trayHover.hovered
+                        visible: barWindow.trayEntries.length > 0
+                        height: 28
+                        implicitWidth: expanded
+                            ? 16 + barWindow.trayEntries.length * 18
+                                + Math.max(0, barWindow.trayEntries.length - 1) * 4
+                            : 28
+                        width: visible ? implicitWidth : 0
+                        Behavior on implicitWidth {
+                            NumberAnimation {
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: height / 2
+                            color: backgroundAppsPill.hovered
+                                ? Services.ShellConfig.bgHover : Services.ShellConfig.bgPrimary
+                            border.width: 1
+                            border.color: Services.ShellConfig.borderSubtle
+                        }
+
+                        Text {
+                            visible: !backgroundAppsPill.expanded
+                            anchors.centerIn: parent
+                            text: String.fromCodePoint(0xf0141)
+                            color: backgroundAppsPill.hovered
+                                ? Services.ShellConfig.accentColor
+                                : Services.ShellConfig.textPrimary
+                            font.family: "Symbols Nerd Font"
+                            font.pixelSize: 15
+                        }
+
+                        Row {
+                            id: trayIconsRow
+                            anchors.centerIn: parent
+                            spacing: 4
+                            visible: backgroundAppsPill.expanded
+
+                            Repeater {
+                                model: barWindow.trayEntries
+
+                                delegate: Item {
+                                    id: trayIconButton
+                                    required property var modelData
+                                    width: 18
+                                    height: 18
+
+                                    TrayMenuPopover {
+                                        id: trayMenuPopup
+                                        parentWindow: barWindow
+                                        anchorItem: trayIconButton
+                                        anchorHovered: trayIconHover.hovered
+                                        menu: trayIconButton.modelData.menu
+                                        title: String(trayIconButton.modelData.title
+                                            || trayIconButton.modelData.id || "Aplicación")
+                                        isBottom: root.shellConfig.getSetting("barPosition") === "bottom"
+                                        onMenuOpened: {
+                                            barWindow.activeTrayMenu = trayMenuPopup;
+                                            barWindow.trayMenuOpen = true;
+                                        }
+                                        onMenuClosed: {
+                                            trayMenuFallback.stop();
+                                            if (barWindow.activeTrayMenu === trayMenuPopup)
+                                                barWindow.activeTrayMenu = null;
+                                            barWindow.trayMenuOpen = false;
+                                            if (!trayHover.hovered)
+                                                trayCollapseTimer.restart();
+                                        }
+                                        onCloseRequested: trayMenuPopup.close()
+                                    }
+
+                                    QsMenuAnchor {
+                                        id: nativeTrayMenu
+                                        menu: trayIconButton.modelData.menu
+                                        anchor.window: barWindow
+                                        anchor.item: trayIconButton
+                                        onOpened: {
+                                            barWindow.activeTrayMenu = nativeTrayMenu;
+                                            barWindow.trayMenuOpen = true;
+                                        }
+                                        onClosed: {
+                                            if (barWindow.activeTrayMenu === nativeTrayMenu)
+                                                barWindow.activeTrayMenu = null;
+                                            barWindow.trayMenuOpen = false;
+                                            if (!trayHover.hovered)
+                                                trayCollapseTimer.restart();
+                                        }
+                                    }
+
+                                    Timer {
+                                        id: trayMenuFallback
+                                        interval: 180
+                                        repeat: false
+                                        onTriggered: {
+                                            if (!trayMenuPopup.open || trayMenuPopup.entryCount > 0)
+                                                return;
+                                            trayMenuPopup.close();
+                                            nativeTrayMenu.open();
+                                        }
+                                    }
+
+                                    HoverHandler {
+                                        id: trayIconHover
+                                    }
+
+                                    Image {
+                                        id: trayIcon
+                                        anchors.fill: parent
+                                        source: trayIconButton.modelData.icon
+                                        sourceSize: Qt.size(
+                                            Math.ceil(width * Screen.devicePixelRatio * 2),
+                                            Math.ceil(height * Screen.devicePixelRatio * 2))
+                                        fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
+                                        smooth: true
+                                        mipmap: true
+                                        visible: status === Image.Ready
+                                    }
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        visible: trayIcon.status !== Image.Ready
+                                        text: String(trayIconButton.modelData.title
+                                            || trayIconButton.modelData.id || "•").charAt(0)
+                                        color: Services.ShellConfig.textPrimary
+                                        font.family: "Red Hat Text"
+                                        font.pixelSize: 12
+                                        font.weight: Font.Bold
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill: parent
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: mouse => {
+                                            const item = trayIconButton.modelData;
+                                            if (mouse.button === Qt.LeftButton && !item.onlyMenu) {
+                                                item.activate();
+                                            } else if (item.hasMenu) {
+                                                if (barWindow.activeTrayMenu === trayMenuPopup
+                                                        || barWindow.activeTrayMenu === nativeTrayMenu) {
+                                                    barWindow.closeTrayMenu();
+                                                    return;
+                                                }
+                                                if (barWindow.activeTrayMenu
+                                                        && barWindow.activeTrayMenu !== trayMenuPopup)
+                                                    barWindow.closeTrayMenu();
+                                                trayMenuPopup.open = true;
+                                                trayMenuFallback.restart();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        HoverHandler {
+                            id: trayHover
+                            onHoveredChanged: {
+                                if (hovered) {
+                                    backgroundAppsPill.expanded = true;
+                                    trayCollapseTimer.stop();
+                                    barWindow.updateSmartHover(true);
+                                } else {
+                                    trayCollapseTimer.restart();
+                                    barWindow.updateSmartHover(false);
+                                }
+                            }
+                        }
+
+                        Timer {
+                            id: trayCollapseTimer
+                            interval: 250
+                            repeat: false
+                            onTriggered: {
+                                if (!trayHover.hovered && !barWindow.trayMenuOpen)
+                                    backgroundAppsPill.expanded = false;
                             }
                         }
                     }
@@ -1016,8 +1491,45 @@ ShellRoot {
                         parentWindow: barWindow
                         bluetoothService: bluetoothService
                         shellConfig: root.shellConfig
+                        daemonService: daemonService
                         Component.onCompleted: root.systemTrayRef = systemTrayModule
                         onPowerMenuRequested: root.toggleOverlay("power")
+                    }
+
+                    Connections {
+                        target: systemTrayModule
+                        function onWifiMenuOpenChanged() {
+                            if (systemTrayModule.wifiMenuOpen) {
+                                backgroundAppsPill.expanded = false;
+                                barWindow.closeTrayMenu();
+                                notificationCenter.open = false;
+                                barWindow.notchExpanded = false;
+                            }
+                        }
+                        function onBluetoothMenuOpenChanged() {
+                            if (systemTrayModule.bluetoothMenuOpen) {
+                                backgroundAppsPill.expanded = false;
+                                barWindow.closeTrayMenu();
+                                notificationCenter.open = false;
+                                barWindow.notchExpanded = false;
+                            }
+                        }
+                        function onAudioMenuOpenChanged() {
+                            if (systemTrayModule.audioMenuOpen) {
+                                backgroundAppsPill.expanded = false;
+                                barWindow.closeTrayMenu();
+                                notificationCenter.open = false;
+                                barWindow.notchExpanded = false;
+                            }
+                        }
+                        function onBatteryMenuOpenChanged() {
+                            if (systemTrayModule.batteryMenuOpen) {
+                                backgroundAppsPill.expanded = false;
+                                barWindow.closeTrayMenu();
+                                notificationCenter.open = false;
+                                barWindow.notchExpanded = false;
+                            }
+                        }
                     }
 
                     Item {
@@ -1050,6 +1562,8 @@ ShellRoot {
                             cursorShape: Qt.PointingHandCursor
                             onClicked: {
                                 notificationCenter.open = false;
+                                backgroundAppsPill.expanded = false;
+                                barWindow.closeTrayMenu();
                                 systemTrayModule.closePopovers();
                                 barWindow.notchExpanded = false;
                                 root.toggleOverlay("settings");
@@ -1069,12 +1583,13 @@ ShellRoot {
                     left: true
                     right: true
                 }
-                implicitHeight: 3
+                implicitHeight: 4
                 exclusiveZone: 0
                 color: "transparent"
                 visible: root.shellConfig.getSetting("barBehavior") === "smart"
-                    && root.windowListReady && !root.overviewOpen
-                    && root.hasWindowsOnOutput(screenScope.modelData.name)
+                    && barWindow.workspaceOccupancyReady && !root.overviewOpen
+                    && barWindow.hasWindowsInScreenWs
+                    && !barWindow.shouldBeVisible
 
                 WlrLayershell.namespace: "shell-propio-bar-reveal"
                 WlrLayershell.layer: WlrLayer.Top
