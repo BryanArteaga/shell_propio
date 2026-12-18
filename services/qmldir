@@ -1,13 +1,13 @@
 module services
-BluetoothService 1.0 BluetoothService.qml
-ClipboardService 1.0 ClipboardService.qml
-DaemonService 1.0 DaemonService.qml
-MediaService 1.0 MediaService.qml
-NotificationService 1.0 NotificationService.qml
-OsdService 1.0 OsdService.qml
-SystemMetrics 1.0 SystemMetrics.qml
-WeatherService 1.0 WeatherService.qml
-DepthService 1.0 DepthService.qml
-WallpaperService 1.0 WallpaperService.qml
-ThemeService 1.0 ThemeService.qml
-singleton ShellConfig 1.0 ShellConfig.qml
+BluetoothService 1.0 system/BluetoothService.qml
+ClipboardService 1.0 integrations/ClipboardService.qml
+DaemonService 1.0 system/DaemonService.qml
+MediaService 1.0 integrations/MediaService.qml
+NotificationService 1.0 integrations/NotificationService.qml
+OsdService 1.0 system/OsdService.qml
+SystemMetrics 1.0 system/SystemMetrics.qml
+WeatherService 1.0 integrations/WeatherService.qml
+DepthService 1.0 desktop/DepthService.qml
+WallpaperService 1.0 wallpaper/WallpaperService.qml
+ThemeService 1.0 theme/ThemeService.qml
+singleton ShellConfig 1.0 config/ShellConfig.qml
