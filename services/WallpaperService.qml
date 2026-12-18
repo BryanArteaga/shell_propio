@@ -185,7 +185,7 @@ Item {
         from: 0
         to: 1
         duration: Math.max(200, Math.min(1000, root.transitionDuration))
-        easing.type: Easing.OutCubic
+        easing.type: Easing.InOutCubic
         onFinished: {
             root.transitionToPath = root.pendingPath;
             root.startApply(root.pendingPath);
@@ -194,7 +194,7 @@ Item {
 
     Timer {
         id: revealTimer
-        interval: 100
+        interval: 1500
         repeat: false
         onTriggered: root.transitionActive = false
     }

@@ -16,22 +16,8 @@ PanelWindow {
 
     readonly property string currentStyle: root.shellConfig
         ? root.shellConfig.wallpaperStyle : "hancore"
-    readonly property string fitMode: root.shellConfig
-        ? root.shellConfig.wallpaperFitMode : "fill"
     readonly property bool hancoreStyle: root.currentStyle === "hancore"
     readonly property bool fanStyle: root.currentStyle === "fan"
-    readonly property var fitModes: ["fill", "fit", "stretch", "center", "tile"]
-
-    readonly property string fitModeLabel: {
-        const labels = {
-            fill: "Rellenar",
-            fit: "Contener",
-            stretch: "Estirar",
-            center: "Centrar",
-            tile: "Mosaico"
-        };
-        return labels[root.fitMode] || "Rellenar";
-    }
 
     signal closeRequested()
     signal toggleRequested()
@@ -68,12 +54,20 @@ PanelWindow {
         root.stepSelection(-1);
     }
 
-    function cycleFitMode() {
-        const index = root.fitModes.indexOf(root.fitMode);
-        const nextMode = root.fitModes[(index + 1 + root.fitModes.length)
-            % root.fitModes.length];
-        if (root.shellConfig)
-            root.shellConfig.setWallpaperFitMode(nextMode);
+    function currentWallpaperIndex() {
+        if (!root.wallpaperService)
+            return 0;
+        const paths = root.wallpaperService.paths;
+        const currentIndex = paths.indexOf(root.wallpaperService.currentPath);
+        return currentIndex >= 0 ? currentIndex : 0;
+    }
+
+    function selectCurrentWallpaper() {
+        const index = root.currentWallpaperIndex();
+        root.selectedIndex = index;
+        carousel.currentIndex = index;
+        hancorePanel.currentIndex = index;
+        fanPanel.initializeSelection(index);
     }
 
     function applySelection() {
@@ -132,48 +126,6 @@ PanelWindow {
     }
 
     Rectangle {
-        id: fitModeButton
-        z: 3
-        visible: root.active
-        width: 146
-        height: 36
-        radius: 18
-        color: Services.ShellConfig.bgPrimary
-        border.width: 1
-        border.color: Services.ShellConfig.borderSubtle
-        anchors {
-            top: parent.top
-            right: parent.right
-            topMargin: 28
-            rightMargin: 32
-        }
-
-        Row {
-            anchors.centerIn: parent
-            spacing: 8
-            Text {
-                text: "Ajuste"
-                color: Services.ShellConfig.textSecondary
-                font.family: "Red Hat Text"
-                font.pixelSize: 10
-            }
-            Text {
-                text: root.fitModeLabel + "  ↻"
-                color: Services.ShellConfig.accentColor
-                font.family: "Red Hat Text"
-                font.pixelSize: 10
-                font.weight: Font.DemiBold
-            }
-        }
-
-        MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.cycleFitMode()
-        }
-    }
-
-    Rectangle {
         id: backdrop
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0,
@@ -216,11 +168,7 @@ PanelWindow {
 
     onActiveChanged: {
         if (root.active && root.wallpaperService) {
-            root.selectedIndex = 0;
-            hancorePanel.currentIndex = 0;
-            fanPanel.currentIndex = 0;
-            if (!root.wallpaperService.scanning)
-                root.wallpaperService.scan();
+            root.selectCurrentWallpaper();
             Qt.callLater(() => {
                 if (root.hancoreStyle)
                     hancorePanel.forceActiveFocus();
@@ -248,10 +196,15 @@ PanelWindow {
     Connections {
         target: root.wallpaperService
         function onPathsChanged() {
-            root.selectedIndex = 0;
-            carousel.currentIndex = 0;
-            hancorePanel.currentIndex = 0;
-            fanPanel.currentIndex = 0;
+            root.selectCurrentWallpaper();
+        }
+    }
+
+    Connections {
+        target: root.wallpaperService
+        function onCurrentPathChanged() {
+            if (root.active)
+                root.selectCurrentWallpaper();
         }
     }
 
@@ -306,7 +259,7 @@ PanelWindow {
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
-            onClicked: root.closeRequested()
+            onClicked: mouse => mouse.accepted = true
         }
 
         Item {

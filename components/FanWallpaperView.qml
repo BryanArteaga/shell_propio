@@ -7,25 +7,20 @@ Item {
 
     required property var wallpaperService
     property int currentIndex: 0
-
-    readonly property int repeatCount: {
-        const count = root.wallpaperService ? root.wallpaperService.paths.length : 0;
-        return count >= 6 ? 3 : 11;
-    }
-    readonly property var repeatedPaths: {
-        const paths = root.wallpaperService ? root.wallpaperService.paths : [];
-        let items = [];
-        for (let i = 0; i < root.repeatCount; i++)
-            items = items.concat(paths);
-        return items;
-    }
-    readonly property int currentDisplayIndex: {
-        const count = root.wallpaperService ? root.wallpaperService.paths.length : 0;
-        return count * Math.floor(root.repeatCount / 2) + root.currentIndex;
-    }
+    readonly property int cardWidth: 210
+    readonly property int cardHeight: 310
 
     signal closeRequested()
     signal navigationRequested(int direction)
+
+    function wrappedIndex(index) {
+        const count = root.wallpaperService ? root.wallpaperService.paths.length : 0;
+        return count > 0 ? ((index % count) + count) % count : 0;
+    }
+
+    function initializeSelection(index) {
+        root.currentIndex = root.wrappedIndex(index);
+    }
 
     function wallpaperName(path) {
         return String(path || "").split("/").pop()
@@ -42,7 +37,7 @@ Item {
     function stepSelection(direction) {
         const count = root.wallpaperService ? root.wallpaperService.paths.length : 0;
         if (count > 0)
-            root.currentIndex = (root.currentIndex + direction + count) % count;
+            root.currentIndex = root.wrappedIndex(root.currentIndex + direction);
     }
 
     function applySelection() {
@@ -55,6 +50,13 @@ Item {
     }
 
     focus: true
+
+    Connections {
+        target: root.wallpaperService
+        function onPathsChanged() {
+            root.initializeSelection(root.currentIndex);
+        }
+    }
 
     Keys.priority: Keys.BeforeItem
     Keys.onPressed: event => {
@@ -74,48 +76,44 @@ Item {
     }
 
     Repeater {
-        model: root.repeatedPaths
+        model: root.wallpaperService ? root.wallpaperService.paths : []
 
         delegate: Item {
             id: card
-            required property int index
             required property string modelData
+            required property int index
 
-            readonly property int offset: index - root.currentDisplayIndex
-            readonly property bool isCurrent: offset === 0
-            readonly property int wallpaperIndex: {
-                const count = root.wallpaperService
-                    ? root.wallpaperService.paths.length : 0;
-                if (count === 0)
-                    return -1;
-                return ((index % count) + count) % count;
-            }
+            readonly property real offset: index - root.currentIndex
+            readonly property bool isCurrent: index === root.currentIndex
 
-            width: 210
-            height: 310
-            x: (parent.width / 2 - width / 2) + (offset * 92)
-            y: (parent.height / 2 - height / 2)
-                + (offset === 0 ? -36 : (16 - Math.min(Math.abs(offset), 5) * 2.5))
-            z: 100 - Math.abs(offset)
-            rotation: offset * 2.1
-            scale: isCurrent ? 1.08 : 0.94
-            opacity: isCurrent ? 1.0 : Math.max(0.45, 1.0 - Math.abs(offset) * 0.11)
-            visible: offset >= -5 && offset <= 5
+            width: root.cardWidth
+            height: root.cardHeight
+            x: root.width / 2 - root.cardWidth / 2
+                + (offset * (root.cardWidth * 0.36))
+            y: root.height / 2 - root.cardHeight / 2
+                + (card.isCurrent ? -10 : (Math.abs(offset) * 3))
+            rotation: Math.max(-9, Math.min(9, offset * 1.6))
+            transformOrigin: Item.Bottom
+            scale: card.isCurrent
+                ? 1.04 : Math.max(0.86, 0.96 - Math.abs(offset) * 0.025)
+            z: 100 - Math.round(Math.abs(offset))
+            visible: Math.abs(offset) <= 5
+            opacity: Math.max(0, 1.0 - Math.max(0, Math.abs(offset) - 3) * 0.45)
 
             Behavior on x {
-                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
             }
             Behavior on y {
-                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
             }
             Behavior on rotation {
-                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
             }
             Behavior on scale {
-                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
             }
             Behavior on opacity {
-                NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
             }
 
             Rectangle {
@@ -124,7 +122,7 @@ Item {
                 radius: preview.radius
                 color: Services.ShellConfig.bgCard
                 visible: false
-                layer.enabled: true
+                layer.enabled: card.isCurrent
             }
 
             MultiEffect {
@@ -136,6 +134,7 @@ Item {
                 shadowBlur: 0.9
                 shadowVerticalOffset: 12
                 shadowHorizontalOffset: 0
+                visible: card.visible && card.isCurrent
             }
 
             Rectangle {
@@ -143,8 +142,10 @@ Item {
                 anchors.fill: parent
                 radius: 18
                 color: Services.ShellConfig.bgCard
-                border.width: card.isCurrent ? 3 : 2
-                border.color: card.isCurrent ? Services.ShellConfig.accentColor : Services.ShellConfig.borderSubtle
+                border.width: card.isCurrent ? 2 : 1
+                border.color: card.isCurrent
+                    ? Services.ShellConfig.accentColor
+                    : Services.ShellConfig.borderSubtle
                 clip: true
                 antialiasing: true
 
@@ -152,10 +153,9 @@ Item {
                     id: wallpaperImage
                     anchors.fill: parent
                     anchors.margins: preview.border.width
-                    source: card.wallpaperIndex >= 0 && Math.abs(card.offset) <= 6
-                        ? root.wallpaperUrl(root.wallpaperService.paths[card.wallpaperIndex])
-                        : ""
-                    sourceSize: Qt.size(420, 620)
+                    source: card.visible ? root.wallpaperUrl(card.modelData) : ""
+                    sourceSize: card.isCurrent
+                        ? Qt.size(420, 620) : Qt.size(260, 384)
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                     cache: true
@@ -198,6 +198,7 @@ Item {
                     }
                     height: 54
                     radius: preview.radius
+                    visible: card.isCurrent
                     gradient: Gradient {
                         orientation: Gradient.Vertical
                         GradientStop { position: 0.0; color: "#00000000" }
@@ -207,8 +208,8 @@ Item {
                     Text {
                         anchors.centerIn: parent
                         width: parent.width - 18
-                        text: root.wallpaperName(root.wallpaperService.paths[card.wallpaperIndex])
-                        color: Services.ShellConfig.textPrimary
+                        text: root.wallpaperName(card.modelData)
+                        color: "#f4f5fa"
                         font.family: "Red Hat Text"
                         font.pixelSize: card.isCurrent ? 14 : 12
                         font.weight: card.isCurrent ? Font.Bold : Font.Medium
@@ -233,7 +234,7 @@ Item {
                         if (card.isCurrent)
                             root.applySelection();
                         else
-                            root.currentIndex = card.wallpaperIndex;
+                            root.currentIndex = card.index;
                     }
                 }
             }

@@ -66,6 +66,8 @@ WlSessionLock {
                     pam.config = "login";
                     if (!pam.start()) {
                         pam.pendingPassword = "";
+                        pam.config = "system-auth";
+                        errorMessage.text = "No se pudo iniciar la autenticación PAM";
                         console.warn("LockScreen: PAM could not start with system-auth or login");
                         Qt.callLater(() => input.forceActiveFocus());
                         return;
@@ -83,6 +85,7 @@ WlSessionLock {
 
             onCompleted: result => {
                 pam.pendingPassword = "";
+                pam.config = "system-auth";
                 if (result === PamResult.Success) {
                     console.log("LockScreen: PAM authentication succeeded");
                     sessionLock.locked = false;
@@ -152,6 +155,9 @@ WlSessionLock {
                         return "file://" + path.split("/")
                             .map(segment => encodeURIComponent(segment)).join("/");
                     }
+                    sourceSize: Qt.size(
+                        Math.max(1, Math.ceil(width * Screen.devicePixelRatio)),
+                        Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
                     fillMode: lockSurface.wallpaperFillMode
                     asynchronous: true
                     cache: true
@@ -172,7 +178,8 @@ WlSessionLock {
 
                 Rectangle {
                     anchors.fill: parent
-                    color: "#88000000"
+                    color: Services.ShellConfig.themePolarity === "light"
+                        ? "#88f4f5f8" : "#88000000"
                 }
 
                 SystemClock {

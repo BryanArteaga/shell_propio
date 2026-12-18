@@ -14,7 +14,7 @@ Item {
 
     readonly property int repeatCount: {
         const count = root.wallpaperService ? root.wallpaperService.paths.length : 0;
-        return count >= 5 ? 3 : 9;
+        return count > 0 ? 2 * Math.ceil(4 / count) + 1 : 1;
     }
     readonly property var repeatedPaths: {
         const paths = root.wallpaperService ? root.wallpaperService.paths : [];
@@ -156,10 +156,11 @@ Item {
                         id: wallpaperImage
                         anchors.fill: parent
                         anchors.margins: preview.border.width
-                        source: card.wallpaperIndex >= 0 && Math.abs(card.position) <= 6
+                        source: card.wallpaperIndex >= 0 && Math.abs(card.position) <= 4
                             ? root.wallpaperUrl(root.wallpaperService.paths[card.wallpaperIndex])
                             : ""
-                        sourceSize: Qt.size(900, 506)
+                        sourceSize: card.isCurrent
+                            ? Qt.size(900, 506) : Qt.size(450, 338)
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         cache: true

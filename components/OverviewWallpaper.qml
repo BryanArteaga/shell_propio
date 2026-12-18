@@ -57,6 +57,9 @@ PanelWindow {
         id: wallpaperImage
         anchors.fill: parent
         source: root.wallpaperUrl(root.wallpaperPath)
+        sourceSize: Qt.size(
+            Math.max(1, Math.ceil(width * Screen.devicePixelRatio)),
+            Math.max(1, Math.ceil(height * Screen.devicePixelRatio)))
         fillMode: root.wallpaperFillMode
         asynchronous: true
         cache: true
