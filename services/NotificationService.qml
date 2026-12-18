@@ -193,6 +193,16 @@ Item {
 
             onNotification: notification => {
                 notification.tracked = true;
+                const notificationText = [
+                    notification.appName || "",
+                    notification.summary || "",
+                    notification.body || ""
+                ].join(" ");
+                if (/\b(camera|webcam|c[aá]mara)\b/i.test(notificationText)) {
+                    notification.dismiss();
+                    return;
+                }
+
                 root._seq += 1;
 
                 const uid = notification.id + "_" + Date.now() + "_" + root._seq;

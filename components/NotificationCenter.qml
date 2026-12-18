@@ -112,25 +112,15 @@ Item {
     }
 
     // Dropdown Notification Center
-    PopupWindow {
+    NotchPopover {
         id: centerPopup
-        visible: root.open && root.parentWindow !== null
-        color: "transparent"
-        grabFocus: true
-        onClosed: root.open = false
-        mask: Region {
-            Region {
-                item: panelBg
-                radius: 20
-            }
-        }
-
-        anchor.window: root.parentWindow
-        anchor.item: bellButton
-        anchor.edges: Edges.Bottom | Edges.Right
-        anchor.gravity: Edges.Bottom | Edges.Left
-        anchor.adjustment: PopupAdjustment.Slide
-        anchor.margins.top: 8
+        open: root.open
+        parentWindow: root.parentWindow
+        anchorItem: bellButton
+        isBottom: Services.ShellConfig.barPosition === "bottom"
+        panelWidth: 344
+        panelHeight: panelLayout.implicitHeight + 30
+        onCloseRequested: root.open = false
 
         readonly property int listCount: root.service ? root.service.history.length : 0
         readonly property int contentHeight: Math.min(
@@ -138,59 +128,14 @@ Item {
             Math.max(110, listCount > 0 ? historyList.contentHeight : 110)
         )
 
-        implicitWidth: 364
-        implicitHeight: panelLayout.implicitHeight + 48
-
-        Item {
-            anchors.fill: parent
-            focus: true
-            Keys.onEscapePressed: root.open = false
-
-            Rectangle {
-                id: panelBg
-                anchors {
-                    fill: parent
-                    leftMargin: 10
-                    rightMargin: 10
-                    topMargin: 4
-                    bottomMargin: 14
-                }
-                radius: 20
-                color: root.surfaceColor
-                border.width: 1
-                border.color: Services.ShellConfig.accentWithAlpha(0.1333)
-                visible: false
-                layer.enabled: true
+        ColumnLayout {
+            id: panelLayout
+            anchors {
+                top: parent.top
+                left: parent.left
+                right: parent.right
             }
-
-            MultiEffect {
-                anchors.fill: panelBg
-                source: panelBg
-                autoPaddingEnabled: true
-                shadowEnabled: true
-                shadowColor: "#aa000000"
-                shadowBlur: 0.55
-                shadowVerticalOffset: 5
-                shadowHorizontalOffset: 0
-            }
-
-            Rectangle {
-                anchors.fill: panelBg
-                radius: 20
-                color: "transparent"
-                border.width: 1
-                border.color: Services.ShellConfig.accentWithAlpha(0.1333)
-            }
-
-            ColumnLayout {
-                id: panelLayout
-                anchors {
-                    top: panelBg.top
-                    left: panelBg.left
-                    right: panelBg.right
-                    margins: 16
-                }
-                spacing: 12
+            spacing: 12
 
                 // Header: Title + DND Switch + Clear All
                 RowLayout {
@@ -354,9 +299,11 @@ Item {
                     Layout.fillWidth: true
                     height: 34
                     radius: 10
-                    color: "#1af38ba8"
+                    readonly property color dangerColor: Services.ShellConfig.themePolarity === "light"
+                        ? "#d20f39" : "#f38ba8"
+                    color: Qt.rgba(dangerColor.r, dangerColor.g, dangerColor.b, 0.10)
                     border.width: 1
-                    border.color: "#44f38ba8"
+                    border.color: Qt.rgba(dangerColor.r, dangerColor.g, dangerColor.b, 0.27)
 
                     RowLayout {
                         anchors {
@@ -369,7 +316,7 @@ Item {
                         Text {
                             Layout.fillWidth: true
                             text: "Otro daemon activo (" + (root.service ? root.service.conflictInfo : "") + ")"
-                            color: "#f38ba8"
+                            color: parent.parent.dangerColor
                             font.family: root.fontFamily
                             font.pixelSize: 11
                             elide: Text.ElideRight
@@ -557,4 +504,3 @@ Item {
             }
         }
     }
-}

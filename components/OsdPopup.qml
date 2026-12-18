@@ -18,6 +18,9 @@ PanelWindow {
     property color mutedColor: Services.ShellConfig.textSecondary
 
     readonly property bool isShowing: service !== null && service.active
+    readonly property bool statusMode: service !== null && service.kind !== "progress"
+    readonly property string position: root.statusMode
+        ? "bottom-center" : String(Services.ShellConfig.getSetting("osdPosition"))
 
     anchors {
         top: true
@@ -39,18 +42,18 @@ PanelWindow {
 
     Item {
         id: osdPill
-        width: 240
+        width: root.statusMode ? 300 : 240
         height: 46
         anchors {
-            horizontalCenter: Services.ShellConfig.getSetting("osdPosition") === "right-center"
+            horizontalCenter: root.position === "right-center"
                 ? undefined : parent.horizontalCenter
-            verticalCenter: Services.ShellConfig.getSetting("osdPosition") === "right-center"
+            verticalCenter: root.position === "right-center"
                 ? parent.verticalCenter : undefined
-            top: Services.ShellConfig.getSetting("osdPosition") === "top-center"
+            top: root.position === "top-center"
                 ? parent.top : undefined
-            bottom: Services.ShellConfig.getSetting("osdPosition") === "bottom-center"
+            bottom: root.position === "bottom-center"
                 ? parent.bottom : undefined
-            right: Services.ShellConfig.getSetting("osdPosition") === "right-center"
+            right: root.position === "right-center"
                 ? parent.right : undefined
             topMargin: 36
             bottomMargin: 36
@@ -59,6 +62,13 @@ PanelWindow {
 
         scale: root.isShowing ? 1.0 : 0.92
         opacity: root.isShowing ? 1.0 : 0.0
+
+        Behavior on width {
+            NumberAnimation {
+                duration: Services.ShellConfig.animationDuration(180)
+                easing.type: Easing.OutCubic
+            }
+        }
 
         Behavior on scale {
             NumberAnimation {
@@ -110,12 +120,14 @@ PanelWindow {
             }
             spacing: 12
 
-            // Dynamic volume / brightness icon
+            // Dynamic status icon
             Text {
                 Layout.preferredWidth: 20
                 horizontalAlignment: Text.AlignHCenter
                 text: root.service ? root.service.icon : ""
-                color: (root.service && root.service.isMuted) ? root.mutedColor : root.textColor
+                color: root.statusMode
+                    ? (root.service.statusEnabled ? root.accentColor : root.mutedColor)
+                    : ((root.service && root.service.isMuted) ? root.mutedColor : root.textColor)
                 font.family: root.iconFontFamily
                 font.pixelSize: 16
 
@@ -132,6 +144,7 @@ PanelWindow {
                 radius: 3
                 color: root.trackColor
                 clip: true
+                visible: !root.statusMode
 
                 readonly property real fillFraction: root.service
                     ? Math.max(0.0, Math.min(1.0, root.service.value / 100.0))
@@ -162,7 +175,19 @@ PanelWindow {
 
             // Tabular percentage label
             Text {
+                Layout.fillWidth: true
+                visible: root.statusMode
+                text: root.service ? root.service.label : ""
+                color: root.textColor
+                font.family: root.fontFamily
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+            }
+
+            Text {
                 Layout.preferredWidth: 38
+                visible: !root.statusMode
                 horizontalAlignment: Text.AlignRight
                 text: root.service ? (root.service.value + "%") : "0%"
                 color: (root.service && root.service.isMuted) ? root.mutedColor : root.textColor
