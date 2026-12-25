@@ -129,9 +129,9 @@ exclusiva. Niri documenta estas consideraciones:
 - Las capas `bottom` y `background` tienen un comportamiento distinto de foco y se
   alejan junto con los espacios de trabajo al abrir Overview.
 
-La barra inicial usa la capa `top`; todavía hay que probar su comportamiento con
-fullscreen, launcher y Overview. El blur se solicita con una regla `layer-rule`
-específica para el namespace `mi-barra`.
+La barra inicial usa la capa `top`; se implementó en `components/bar/` y se sigue
+probando con fullscreen, el lanzador y Overview. El blur se solicita con una regla
+`layer-rule` específica para el namespace `shell-propio-bar`.
 
 ### IPC y cambios de espacio/ventana
 
@@ -195,7 +195,7 @@ Void y observar el uso real.
 
 ## Siguiente experimento
 
-1. Probar la top bar de `mi-barra/` y validar workspaces, clics, fullscreen y Overview.
+1. Probar la top bar actual en `components/bar/` y validar workspaces, clics, fullscreen y Overview.
 2. Añadir los módulos uno por uno, comprobando dependencias y errores visibles.
 3. Registrar el consumo en reposo antes de agregar servicios o animaciones.
 

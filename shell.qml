@@ -39,6 +39,8 @@ ShellRoot {
     readonly property var shellConfig: Services.ShellConfig
     readonly property var depthServiceRef: desktopDepthService
     readonly property var systemMetricsRef: systemMetrics
+    readonly property string shellRootPath: String(Quickshell.shellDir)
+    readonly property string shellRootQuoted: "'" + root.shellRootPath.replace(/'/g, "'\\''") + "'"
 
     function toggleOverlay(name) {
         root.activeOverlay = root.activeOverlay === name ? "" : name;
@@ -125,7 +127,7 @@ ShellRoot {
                 "sleep 0.4; kill -TERM \"$1\"; sleep 0.6; qs -p \"$2\"",
                 "settings-reload",
                 String(Quickshell.processId),
-                "/home/brste/Project/shell_propio"
+                root.shellRootPath
             ]);
             break;
         }
@@ -243,11 +245,11 @@ ShellRoot {
         command: [
             "swayidle", "-w",
             "timeout", String(root.shellConfig.getSetting("lockTimeout")),
-            "qs -p /home/brste/Project/shell_propio ipc call lockscreen lock",
+            "qs -p " + root.shellRootQuoted + " ipc call lockscreen lock",
             "timeout", String(root.shellConfig.getSetting("monitorOffTimeout")),
             "niri msg action power-off-monitors",
             "resume", "niri msg action power-on-monitors",
-            "before-sleep", "qs -p /home/brste/Project/shell_propio ipc call lockscreen lock"
+            "before-sleep", "qs -p " + root.shellRootQuoted + " ipc call lockscreen lock"
         ]
         running: true
         onExited: (code, status) => {

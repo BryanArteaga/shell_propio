@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Widgets
 import ".." as Components
 import "../../services" as Services
@@ -15,6 +16,9 @@ Item {
     property color accentColor: Services.ShellConfig.accentColor
     property string fontFamily: "Red Hat Text"
     property string iconFontFamily: "Symbols Nerd Font"
+    readonly property string userIconPath: "file:///var/lib/AccountsService/icons/"
+        + (Quickshell.env("USER") || "")
+    readonly property string userInitial: String(Quickshell.env("USER") || "U").charAt(0).toUpperCase()
 
     readonly property var player: mediaService ? mediaService.activePlayer : null
     readonly property string artworkUrl: root.player && root.mediaService
@@ -93,7 +97,7 @@ Item {
                         Image {
                             id: profilePhoto
                             anchors.fill: parent
-                            source: "file:///var/lib/AccountsService/icons/brste"
+                            source: root.userIconPath
                             sourceSize: Qt.size(116, 116)
                             fillMode: Image.PreserveAspectCrop
                             asynchronous: true
@@ -104,7 +108,7 @@ Item {
                         Text {
                             anchors.centerIn: parent
                             visible: profilePhoto.status !== Image.Ready
-                            text: "B"
+                            text: root.userInitial
                             color: root.accentColor
                             font.family: root.fontFamily
                             font.pixelSize: 22

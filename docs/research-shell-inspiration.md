@@ -120,9 +120,10 @@ Las referencias más útiles para este equipo son:
 
 ## Estado de nuestro prototipo
 
-La barra en `mi-barra/` es un prototipo ejecutable que conserva la dirección visual
-acordada; sus interacciones siguen pendientes de validación en el escritorio real.
-Las notificaciones quedan fuera de alcance hasta elegir sus patrones y requisitos.
+La barra del proyecto (`shell.qml` y `components/bar/`) es un prototipo ejecutable
+que conserva la dirección visual acordada; sus interacciones se siguen validando en
+el escritorio real. Las notificaciones ya cuentan con componentes propios en
+`components/notifications/`.
 
 **Dirección visual acordada después de la investigación:** usar la distribución
 modular de cápsulas de Vitrum sin cristal y reservar la continuidad visual de

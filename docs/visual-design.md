@@ -40,5 +40,6 @@ La investigación de proyectos y los enlaces están en
 forma integrada de la muesca central; las cápsulas laterales mantienen el estilo
 propio del proyecto.
 
-La paleta de `~/.config/mi-barra/colores.json` permanece disponible para probar
-colores; los valores actuales no se consideran una decisión final.
+La paleta se puede ajustar desde la ventana de ajustes de la shell, que guarda la
+configuración en `~/.config/quickshell/shell_config.json`; los valores actuales no
+se consideran una decisión final.
